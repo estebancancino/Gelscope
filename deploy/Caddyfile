@@ -1,0 +1,38 @@
+# Gelscope · Caddy como proxy inverso delante de uvicorn (infraestructura de ejemplo).
+# Sustituya el dominio por el real. Caddy obtiene y renueva el certificado TLS automáticamente
+# (necesita que el DNS apunte a la VPS y que los puertos 80 y 443 estén abiertos).
+# RNF-SEG-01: TLS 1.2 como mínimo (TLS 1.0 y 1.1 deshabilitados); Caddy usa TLS 1.3 por defecto.
+
+gelscope.example.org {
+	tls {
+		protocols tls1.2 tls1.3
+	}
+
+	# 50 MiB de imagen (MAX_IMAGE_BYTES=52428800) + metadatos y campos del formulario.
+	# La API valida el tamaño exacto de la imagen y responde 413; este límite solo corta lo excesivo.
+	request_body {
+		max_size 51MiB
+	}
+
+	# Un solo proceso uvicorn, escuchando solo en la interfaz local.
+	reverse_proxy localhost:8000 {
+		transport http {
+			read_timeout 120s
+			write_timeout 300s
+		}
+	}
+
+	# Solo se exponen las rutas de la API.
+	@fuera_de_api not path /v1/*
+	respond @fuera_de_api "No encontrado" 404
+
+	# Registros de acceso de Caddy (sin cuerpos de solicitud, por tanto sin imágenes).
+	log {
+		output file /var/log/caddy/gelscope-access.log {
+			roll_size 10MiB
+			roll_keep 5
+		}
+	}
+
+	encode gzip
+}

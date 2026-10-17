@@ -1,0 +1,34 @@
+# Unidad systemd de la API de Gelscope. Copiar a /etc/systemd/system/gelscope-api.service
+#   sudo systemctl daemon-reload && sudo systemctl enable --now gelscope-api
+[Unit]
+Description=Gelscope - API de análisis de geles
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=gelscope
+Group=gelscope
+WorkingDirectory=/opt/gelscope/app
+EnvironmentFile=/opt/gelscope/gelscope.env
+# Un solo worker: la cola procesa un trabajo a la vez y vive en un único proceso.
+ExecStart=/opt/gelscope/venv/bin/uvicorn gelscope_api.main:create_app --factory --host 127.0.0.1 --port 8000 --workers 1 --proxy-headers --forwarded-allow-ips=127.0.0.1
+Restart=on-failure
+RestartSec=5
+# Al detener el servicio, uvicorn termina; los trabajos "running" pasan a failed en el siguiente arranque.
+TimeoutStopSec=30
+
+# Endurecimiento: solo puede escribir en /opt/gelscope (jobs.db, tmp/, logs/).
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/gelscope
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+# PyTorch en CPU: limitar hilos evita competir con la API.
+Environment=OMP_NUM_THREADS=4
+
+[Install]
+WantedBy=multi-user.target

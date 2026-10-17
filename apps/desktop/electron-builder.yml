@@ -1,0 +1,31 @@
+# Empaquetado para Windows 10/11 de 64 bits con instalador NSIS.
+#   npm run dist        (en apps/desktop; genera release/Gelscope-Setup-<versión>.exe)
+appId: cl.ufro.gelscope
+productName: Gelscope
+copyright: Laboratorio de Geomicrobiología, Universidad de La Frontera
+directories:
+  output: release
+  buildResources: build
+files:
+  - out/**
+  - package.json
+  - '!**/*.map'
+# Los módulos nativos deben quedar fuera del asar para poder cargarse.
+asarUnpack:
+  - '**/node_modules/better-sqlite3/**'
+  - '**/node_modules/sharp/**'
+  - '**/node_modules/@img/**'
+npmRebuild: true
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Gelscope
+  artifactName: Gelscope-Setup-${version}.${ext}
+  language: '3082' # español

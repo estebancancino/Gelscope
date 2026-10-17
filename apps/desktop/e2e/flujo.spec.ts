@@ -51,7 +51,11 @@ async function freePort(): Promise<number> {
 }
 
 async function launch(): Promise<void> {
-  app = await electron.launch({ args: ['.'], cwd: appDir, env: { ...process.env, GELSCOPE_DATA_DIR: dataDir } });
+  // GELSCOPE_EXE: prueba la aplicación empaquetada (release/win-unpacked/Gelscope.exe).
+  const env = { ...process.env, GELSCOPE_DATA_DIR: dataDir } as Record<string, string>;
+  app = process.env.GELSCOPE_EXE
+    ? await electron.launch({ executablePath: process.env.GELSCOPE_EXE, env })
+    : await electron.launch({ args: ['.'], cwd: appDir, env });
   win = await app.firstWindow();
   await win.waitForLoadState('domcontentloaded');
 }

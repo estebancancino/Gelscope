@@ -82,3 +82,12 @@ Registro de decisiones razonables tomadas ante dudas o contradicciones que no bl
 | D-44 | Vista de la rotación | La rotación se guarda y se aplica en el servidor; la vista no rota la imagen (las coordenadas siguen siendo las de la imagen original). |
 | D-45 | ABI de better-sqlite3 | Vitest necesita el módulo compilado para Node y Electron el compilado para Electron. `npm run test:e2e` (en `apps/desktop`) compila, recompila para Electron, ejecuta Playwright y vuelve a dejarlo para Node. |
 | D-46 | Carpeta de datos alternativa | `GELSCOPE_DATA_DIR` sustituye a `userData` (pruebas E2E y uso portátil). Los diálogos nativos se sustituyen en las pruebas con `dialog.showOpenDialog`. |
+
+## Fase 5 (CLI de administración, deploy y empaquetado)
+
+| # | Tema | Decisión |
+|---|------|----------|
+| D-47 | CLI | `python -m gelscope_admin` (o `gelscope-admin` si se instala el paquete). `status`, `jobs list\|show`, `logs tail`, `purge --expired` y `purge <jobId>`. Consulta en modo solo lectura; solo `purge` escribe. Códigos de salida: 0 ok, 1 error, 2 no encontrado. La versión del modelo se deduce de la configuración (no se carga el modelo). |
+| D-48 | Caddy | `max_size 51MiB` (50 MiB de imagen + metadatos), TLS ≥ 1.2, solo se enruta `/v1/*`. **Sin probar en una VPS real** (no hay Caddy ni systemd en el entorno de desarrollo). |
+| D-49 | Autenticación | Se mantiene sin autenticación (D-02); `DEPLOY.md` recomienda restringir por IP en el cortafuegos. |
+| D-50 | Empaquetado | `npm run dist` (en `apps/desktop`) genera `release/Gelscope-Setup-<versión>.exe` (NSIS, x64, no «un clic», elegible el directorio). Electron fijado en versión exacta (lo exige electron-builder). Sin ícono propio ni firma de código (se usa el ícono de Electron). La app empaquetada (`win-unpacked`) pasa la prueba E2E (`GELSCOPE_EXE`). Instalar y ejecutar el instalador en Windows 10 y 11 limpios queda pendiente. |

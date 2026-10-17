@@ -24,6 +24,8 @@ Fuentes de verdad en `docs/` (SRS, contrato de funciones, `openapi.yaml`, `gelsc
 - Python: entorno en `services/api/.venv` (Python 3.12); `python -m ruff check .`, `python -m pytest`.
 
 - Escritorio (`apps/desktop`): `npm run dev` (Electron + Vite), `npm run build`, `npm test` (Vitest, módulo nativo para Node), `npm run test:e2e` (Playwright; recompila `better-sqlite3` para Electron y lo restaura). Requiere `services/api/.venv` para la prueba E2E y la de integración.
+- Empaquetar: `npm run dist` (instalador NSIS en `apps/desktop/release/`); probar lo empaquetado: `GELSCOPE_EXE=<ruta a Gelscope.exe> npx playwright test`.
+- Administración de la VPS: `python -m gelscope_admin status|jobs|logs|purge` (ver `deploy/DEPLOY.md`).
 - Si `better-sqlite3` falla con «NODE_MODULE_VERSION», ejecute `npm run rebuild:node` (Vitest) o `npm run rebuild:electron` (app).
 
 ## Flujo de trabajo
