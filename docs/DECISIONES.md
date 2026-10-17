@@ -55,3 +55,18 @@ Registro de decisiones razonables tomadas ante dudas o contradicciones que no bl
 | D-27 | Emparejar marcador | Más bandas que pesos: se usan las más intensas. Menos bandas (≥ 3): ventana contigua de pesos con mejor ajuste. R² mínimo 0.9 entre posición y log10(peso); si no, `no_valid_marker`. Bandas fuera del rango del marcador se extrapolan y se marcan cuestionables. |
 | D-28 | Calidad | Heurísticas (saturación > 1 % de píxeles en el máximo; desenfoque por gradiente relativo < 0.05; banda a < 1 % del borde superior/inferior o señal pegada a los bordes laterales = gel incompleto). Hay que calibrarlas con imágenes reales. |
 | D-29 | Mosaicos | `tiling.py` (1024 px, solape 64, promedio en solapes, cancelación entre mosaicos) lo usa `UNetEngine`; `ClassicEngine` opera con perfiles y no lo necesita. `UNetEngine` carga torch solo si hay `MODEL_PATH`. |
+
+## Fase 3 (proceso principal de Electron: M1, M3, M4, logger)
+
+| # | Tema | Decisión |
+|---|------|----------|
+| D-30 | Cambios aditivos al contrato (a validar) | `ImageInfo.previewPath?` (PNG de 8 bits para la UI, D-09). `JobStatus` suma `task`, `queuePosition`, fechas y `retryAfterSeconds`. En la API tipada del renderer, `submitJob(jobId, task, analysisId, spec?)` recibe el id del análisis y el proceso principal resuelve la imagen (copia reducida para `lanes`) y la especificación, para que el renderer nunca pase rutas de archivo. `submitJob` de M1 conserva la firma del contrato. |
+| D-31 | Anotaciones con rotación | Con `rotationDeg ≠ 0` las coordenadas de la API están en el recorte enderezado (D-21); el PNG anotado las dibuja sobre la imagen original, por lo que son aproximadas. Pendiente de resolver si se usa rotación real en los geles. |
+| D-32 | Estado tras guardar resultado | `results_pending_review` si hay elementos pendientes; `reviewed` si no hay ninguno. Cualquier decisión posterior sobre un análisis `exported` lo devuelve a `reviewed`/`results_pending_review`. |
+| D-33 | Qué es un pendiente | Cada banda cuestionable es un pendiente. Un carril marcado solo con `low_confidence_band` (derivado de sus bandas) no cuenta aparte; con `ambiguous_signal` o `marker_band_mismatch` sí. |
+| D-34 | Rutas en SQLite | `imagen.ruta_local` guarda la ruta **relativa** a la carpeta de datos (con `/`), de modo que un respaldo restaurado en otra instalación no tenga referencias rotas. La vista previa y la miniatura se derivan de esa carpeta (`preview.png`, `thumb.png`). |
+| D-35 | Respaldo | Carpeta `gelscope-respaldo-<fecha>/` con `manifest.json` (SHA-256 de cada archivo), `gelscope.db` (copia consistente con `VACUUM INTO`) e `imagenes/`. Restaurar **reemplaza** el historial actual, verifica huellas, informa faltantes/dañados y revierte si algo falla. |
+| D-36 | Multipart | `metadata` y `spec` se envían como campos de texto con JSON (no como archivos): un `Blob` lleva `filename` y FastAPI/Starlette lo trataría como archivo. Verificado contra la API real en `tests/api-integration.test.ts`. |
+| D-37 | CSV | Coma como separador y punto decimal. Columnas en español. Solo filas de banda (opción `includeEmptyLanes` para listar carriles sin bandas). BOM UTF-8 activado por defecto desde `exportAll`. Los textos que empiezan con `= + - @` se prefijan con `'` (inyección de fórmulas). |
+| D-38 | PDF | Fuentes estándar de PDF (WinAnsi): no se usan caracteres fuera de esa codificación (p. ej. flechas). Plantilla propia mientras el laboratorio no defina la final (DP-04 del SRS). |
+| D-39 | Dependencias nativas | `better-sqlite3` se compila con `npm rebuild`. Para ejecutar dentro de Electron hará falta `electron-rebuild` (fase 4/empaquetado). Los scripts de instalación de `electron` aún no están aprobados en npm. |

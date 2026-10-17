@@ -1,0 +1,114 @@
+// M4 · exportación. Trabaja solo con datos locales (RNF-DIS-01): no usa la red.
+import { mkdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { ExportBlockedError, ExportError, GelscopeError } from '../../shared/errors';
+import type { AnalysisDetail, ExportFormat, ExportReport, ExportRequest, ExportedFile } from '../../shared/types';
+import type { Logger } from '../logger';
+import { nullLogger } from '../logger';
+import type { LocalStore } from '../m3/store';
+import { renderAnnotated } from './annotate';
+import { buildCsv } from './csv';
+import { buildPdf } from './pdf';
+
+export { renderAnnotated } from './annotate';
+
+/** Bloquea exportar resultados obsoletos o inexistentes (RF-17). */
+export function assertExportable(detail: AnalysisDetail): void {
+  if (detail.analysis.stale) throw new ExportBlockedError();
+  if (!detail.result) throw new ExportError('El análisis no tiene resultados para exportar.');
+}
+
+async function writeAtomic(dest: string, data: Buffer): Promise<void> {
+  const tmp = `${dest}.part`;
+  try {
+    await writeFile(tmp, data);
+    await rename(tmp, dest);
+  } catch (e) {
+    await rm(tmp, { force: true }).catch(() => undefined);
+    throw new ExportError(`No se pudo escribir ${dest}: ${(e as Error).message}`);
+  }
+}
+
+/** exportPdf (RF-21): escribe el PDF en la ruta de archivo `dest`. */
+export async function exportPdf(detail: AnalysisDetail, dest: string, opts: { compress?: boolean } = {}): Promise<string> {
+  assertExportable(detail);
+  try {
+    await writeAtomic(dest, await buildPdf(detail, await renderAnnotated(detail), opts));
+  } catch (e) {
+    throw e instanceof GelscopeError ? e : new ExportError(`No se pudo generar el PDF: ${(e as Error).message}`);
+  }
+  return dest;
+}
+
+/** exportCsv (RF-22). */
+export async function exportCsv(
+  detail: AnalysisDetail,
+  dest: string,
+  opts: { bom?: boolean; includeEmptyLanes?: boolean } = {},
+): Promise<string> {
+  assertExportable(detail);
+  await writeAtomic(dest, buildCsv(detail, opts));
+  return dest;
+}
+
+/** exportPng (RF-23). */
+export async function exportPng(detail: AnalysisDetail, dest: string): Promise<string> {
+  assertExportable(detail);
+  await writeAtomic(dest, await renderAnnotated(detail));
+  return dest;
+}
+
+const safe = (s: string): string => s.replace(/[^\p{L}\p{N}._-]+/gu, '_').replace(/^_+|_+$/g, '').slice(0, 60) || 'analisis';
+
+async function exists(p: string): Promise<boolean> {
+  return stat(p).then(() => true, () => false);
+}
+
+async function uniqueName(folder: string, base: string, ext: string): Promise<string> {
+  let name = `${base}.${ext}`;
+  for (let i = 2; await exists(join(folder, name)); i++) name = `${base}_${i}.${ext}`;
+  return name;
+}
+
+/**
+ * exportAll (RF-24): crea los formatos pedidos en la carpeta elegida, sin sobrescribir archivos
+ * existentes, y registra la exportación (o el error) en la base local.
+ */
+export async function exportAll(
+  req: ExportRequest,
+  store: LocalStore,
+  logger: Logger = nullLogger,
+): Promise<ExportReport> {
+  if (req.formats.length === 0) throw new ExportError('Seleccione al menos un formato.');
+  const detail = store.getAnalysis(req.analysisId);
+  assertExportable(detail);
+  const exportedAt = new Date().toISOString();
+  const stamp = exportedAt.slice(0, 19).replace(/[-:]/g, '').replace('T', '-');
+  const base = `${safe(detail.analysis.sampleCode)}_${stamp}`;
+  const created: ExportedFile[] = [];
+  try {
+    await mkdir(req.destFolder, { recursive: true });
+    const wanted = [...new Set(req.formats)] as ExportFormat[];
+    for (const format of wanted) {
+      const fileName = await uniqueName(req.destFolder, base, format);
+      const path = join(req.destFolder, fileName);
+      if (format === 'pdf') await exportPdf(detail, path);
+      else if (format === 'csv') await exportCsv(detail, path, { bom: req.csvBom ?? true });
+      else await exportPng(detail, path);
+      created.push({ format, fileName, path });
+    }
+    store.recordExport(req.analysisId, req.destFolder, created.map(({ format, fileName }) => ({ format, fileName })));
+    logger.info('exportación completada', { analysisId: req.analysisId, formats: wanted.join(',') });
+    return { destFolder: req.destFolder, files: created, exportedAt };
+  } catch (e) {
+    for (const f of created) await rm(f.path, { force: true }).catch(() => undefined);
+    const message = e instanceof Error ? e.message : String(e);
+    try {
+      store.recordExport(req.analysisId, req.destFolder, [], message);
+    } catch {
+      /* el registro del error es opcional */
+    }
+    logger.error('exportación fallida', { analysisId: req.analysisId, error: e });
+    throw e instanceof GelscopeError ? e : new ExportError(message);
+  }
+}

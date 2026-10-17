@@ -9,5 +9,6 @@
     "jsx": "react-jsx",
     "noEmit": true
   },
-  "include": ["src", "tests"]
+  "include": ["src", "tests", "vitest.config.mts"],
+  "exclude": ["node_modules", "out"]
 }
