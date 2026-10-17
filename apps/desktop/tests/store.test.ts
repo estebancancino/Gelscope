@@ -352,6 +352,7 @@ describe('historial (RF-19, RF-20, RNF-REN-02)', () => {
     const filtered = s.listAnalyses({ text: 'suelo', analyst: 'Ana', status: 'reviewed' }, { limit: 50, offset: 0 });
     const total = s.countAnalyses({ text: 'M-0490' });
     const ms = performance.now() - t0;
+    console.info(`RNF-REN-02: 5.000 análisis, listado + filtro + conteo en ${ms.toFixed(0)} ms`);
     expect(page).toHaveLength(50);
     expect(filtered.length).toBeGreaterThan(0);
     expect(total).toBe(10);

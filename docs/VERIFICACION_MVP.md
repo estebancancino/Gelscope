@@ -1,0 +1,137 @@
+# Gelscope MVP · Lista de verificación (fase 6)
+
+Revisión contra los criterios de finalización del SRS 4.5 y contra los requisitos RF-01 a RF-27 y RNF.
+Fecha: 16/10/2026 · Revisión del código: ver `git log` (rama `master`).
+
+**Cómo leer la evidencia:** `pytest` = `services/api/tests`; `vitest` = `apps/desktop/tests`; `E2E` = `apps/desktop/e2e/flujo.spec.ts`
+(Playwright sobre Electron real y la API real). Estados: ✅ verificado con prueba automática · 🟡 verificado en parte o solo en
+este entorno · ❌ no verificado / pendiente.
+
+## 1. Resultado de las pruebas
+
+| Suite | Comando | Resultado |
+|---|---|---|
+| API (Python) | `npm run test:api` | **64 pruebas, todas pasan** |
+| Escritorio (Vitest, incluye la integración M1 ↔ API real) | `npm test -w apps/desktop` | **114 pruebas, todas pasan** |
+| E2E (Playwright, Electron real + API real) | `npm run test:e2e -w apps/desktop` | **3 pruebas, pasan** (≈ 30 s) |
+| E2E sobre la app **empaquetada** | `GELSCOPE_EXE=…\release\win-unpacked\Gelscope.exe npx playwright test` | **3 pruebas, pasan** |
+| Linters | `npm run lint` (eslint, tsc aparte, ruff) | sin errores |
+
+Entorno de las pruebas: Windows 11 Home (10.0.26200), Intel Core i7-11800H (16 hilos), 15,8 GB de RAM, Node 24, Python 3.12.
+
+## 2. Criterios de finalización del MVP (SRS 4.5)
+
+| # | Criterio | Estado | Evidencia |
+|---|---|---|---|
+| 1 | La app se instala y ejecuta en Windows 10 y 11 | 🟡 | Instalador NSIS generado (`npm run dist`, 124,7 MB) y app empaquetada ejecutada en **Windows 11** con el E2E completo. **No se ejecutó el instalador** ni se probó en Windows 10 ni en un Windows limpio. Sin firma de código ni ícono propio (D-50). |
+| 2 | Un analista importa una imagen, completa los datos y obtiene una respuesta del motor | ✅ | E2E «flujo principal»: importar PNG, datos de la muestra, especificar, procesar y ver resultados con la API real (motor clásico). |
+| 3 | Se muestran carriles, bandas, presencia/ausencia y peso molecular con marcador válido | ✅ | E2E (7 bandas, «1000 bp» visible); `pytest` `test_engine.py` (carriles, bandas, presencia, error de peso < 15 % con marcador); sin marcador → pesos nulos y advertencia `no_valid_marker`. |
+| 4 | El analista corrige detecciones cuestionables y queda la trazabilidad | ✅ | E2E: confirmar, deshacer, corregir peso (queda analista y fecha) y descartar; `vitest` `store.test.ts` «revisión (RF-16)» (decisión + `auditoria` + deshacer). |
+| 5 | El historial persiste tras reiniciar | ✅ | E2E «el historial persiste tras reiniciar»: cierra y relanza la app con la misma carpeta de datos; la revisión se conserva. |
+| 6 | La exportación genera PDF, CSV y PNG coherentes con el análisis vigente | ✅ | E2E (verifica `%PDF-`, BOM y encabezado del CSV, firma PNG); `vitest` `export.test.ts` (texto del PDF extraído con pdfjs, filas del CSV, ancho del PNG); exportar con resultado obsoleto se bloquea. |
+| 7 | La VPS elimina las copias temporales según la política | 🟡 | `pytest` `test_api.py`: sin archivos en `tmp/` tras completar+borrar, cancelar, fallar, expirar (410) y reiniciar; purga periódica y de huérfanos; CLI `purge --expired`. **Probado con reloj simulado y en local**, no en una VPS real durante 1 hora. |
+| 8 | Un trabajo de 50 MB entrega resultado o error controlado en un tiempo razonable con 4 vCPU | 🟡 | Ver sección 3: ≈ 1 s en esta máquina limitada a 4 hilos lógicos. **No se midió en una VPS de 4 vCPU/4 GB**, ni con geles reales, ni con la U-Net. |
+| 9 | Las pruebas con stakeholders confirman los umbrales finales (SRS 4.5, último punto) | ❌ | Requiere al laboratorio (DP-03, DP-04). Fuera del alcance de este trabajo. |
+
+## 3. Mediciones de rendimiento (RNF-REN-01, RNF-REN-02)
+
+Medición con la API real (`uvicorn`, un proceso), motor clásico, tarea `full`, subida + procesamiento + resultado, con el proceso
+del servidor limitado a **4 hilos lógicos** (`cpu_affinity`). Imágenes sintéticas (gel con carriles y bandas) en TIFF sin compresión.
+Tres repeticiones.
+
+| Caso | Tamaño | Dimensiones | Estado | Tiempo total | RAM pico (muestreada, árbol del proceso) | Carpetas en `tmp/` al terminar |
+|---|---|---|---|---|---|---|
+| 25 MB | 23,8 MB (8 bits) | 5000 × 5000 | `completed` | 0,92 – 1,07 s | ≈ 427 MB | 0 |
+| 50 MB | 46,7 MB (16 bits) | 7000 × 3500 | `completed` | 0,90 – 1,11 s | ≈ 420 MB | 0 |
+
+- **RNF-REN-01** (95 % de los trabajos de hasta 25 MB en ≤ 60 s): 🟡 cumplido con holgura en este entorno con imágenes sintéticas.
+  La prueba exigida (100 trabajos representativos, conexión de 20 Mbps) **no se hizo**; el tiempo real dependerá de la red y de la VPS.
+- **RNF-REN-02** (historial < 3 s con 5.000 análisis): ✅ listado paginado + filtro + conteo en **3 ms** sobre 5.000 análisis
+  (`vitest` `store.test.ts`, mide en el test; el límite aserto es 3.000 ms). La vista de la app agrega la carga de la interfaz.
+- Estas cifras **no incluyen la U-Net** (no hay pesos; PyTorch no está instalado en este entorno) y el hardware es mucho más
+  potente que la VPS objetivo; deben repetirse en la VPS con `gelscope-admin` y geles reales antes del piloto.
+
+## 4. Requisitos funcionales
+
+| RF | Estado | Evidencia |
+|---|---|---|
+| RF-01 Importar imagen | ✅ | `images.test.ts` (TIFF 16 bits, PNG, JPEG); E2E (vista previa y metadatos). |
+| RF-02 Validar archivo | ✅ | `images.test.ts`: vacío, formato no admitido, truncado, corrupto, inexistente; mensaje específico en la UI. |
+| RF-03 Copia local | ✅ | `images.test.ts`: la copia sobrevive a borrar el origen; `store.test.ts`: rechaza imágenes fuera de la carpeta. |
+| RF-04 Metadatos | ✅ | `store.test.ts` (código y analista obligatorios, fecha automática); E2E (botón deshabilitado sin datos). |
+| RF-05 Sugerir analistas | ✅ | `store.test.ts` (sin duplicados, sin distinguir mayúsculas); UI con `datalist`. |
+| RF-06 Enviar a la VPS | ✅ | `api-client.test.ts` + `api-integration.test.ts` (multipart real, idempotencia, 200 en el reintento). |
+| RF-07 Progreso y cancelación | ✅ | `pytest` (etapas, cancelación entre etapas); `renderer.test.ts`; E2E muestra las 4 etapas. «Cancelar retorna a Especificar» solo verificado por prueba unitaria del orquestador, no en el E2E. |
+| RF-08 Detectar carriles | ✅ | `test_engine.py`; E2E (4 carriles propuestos). |
+| RF-09 Clasificar carriles | ✅ | Motor respeta `spec.lanes`; UI permite cambiar el tipo (E2E lee el tipo del carril 1). |
+| RF-10 Ajustar especificación | ✅ | E2E: arrastre de separadores, agregar/quitar, umbrales, marcador. Recorte y zona de ruido: `test_engine.py` y control en la UI, **sin prueba E2E del dibujo con el ratón**. |
+| RF-11 Redetectar carriles | ✅ | E2E (reemplaza y ofrece volver). |
+| RF-12 Detectar bandas | ✅ | `test_engine.py`; E2E. |
+| RF-13 Presencia/ausencia | ✅ | `test_engine.py` (`present/absent/empty/excluded`). |
+| RF-14 Peso molecular | ✅ | `test_engine.py` (error < 15 %, sin marcador → `null` + advertencia). Solo con geles sintéticos. |
+| RF-15 Cuestionables | ✅ | `test_engine.py`; E2E (banda tenue → «Dudosa»). |
+| RF-16 Revisar | ✅ | Ver criterio 4. |
+| RF-17 Resultados obsoletos | ✅ | `store.test.ts`; `export.test.ts` (bloqueo); E2E: cambiar la especificación muestra el aviso, deshabilita «Continuar a Exportar» y «Exportar». |
+| RF-18 Guardar localmente | ✅ | `store.test.ts` (transaccional, idempotente); E2E (reinicio). |
+| RF-19 Consultar historial | ✅ | `store.test.ts` (filtros, paginación); E2E (búsqueda, estado vacío, limpiar filtros). |
+| RF-20 Reabrir análisis | ✅ | E2E (reabre sin duplicar); `store.test.ts`. |
+| RF-21 PDF | ✅ | `export.test.ts` (identificación, imagen, resumen, resultados, revisiones, notas, versión del modelo, automático vs humano). Plantilla propia (DP-04 abierto). |
+| RF-22 CSV | ✅ | `export.test.ts`. Separador coma y punto decimal (ver D-37): en Excel con configuración regional que use coma decimal puede requerir importar como CSV. |
+| RF-23 PNG anotado | ✅ | `export.test.ts`; revisión visual de la imagen. Máximo 3.000 px de lado y leyenda debajo. Con rotación ≠ 0 las anotaciones son aproximadas (D-31). |
+| RF-24 Destino y estado | ✅ | E2E (carpeta, archivos creados y estado «Exportado»); `export.test.ts`. |
+| RF-25 Valores predeterminados | ✅ | `store.test.ts` (se copian, no se referencian). UI de Configuración probada en el E2E solo para la URL de la API. |
+| RF-26 Respaldo/restauración | ✅ | `store.test.ts` (instalación nueva, misma instalación, faltantes/dañados, incompatible); E2E crea el respaldo. La **restauración desde la UI** no está en el E2E. |
+| RF-27 Eliminar copia temporal | 🟡 | Ver criterio 7. |
+
+## 5. Requisitos no funcionales
+
+| RNF | Estado | Evidencia / observación |
+|---|---|---|
+| RNF-REN-01 / 02 | 🟡 / ✅ | Sección 3. |
+| RNF-CAL-01 a 03 (calidad del modelo) | ❌ | **No validados**: no hay conjunto de validación del laboratorio. Solo pruebas sintéticas (error de peso < 15 %). El motor clásico es un marcador de posición hasta tener datos reales; la U-Net solo se probó con un predictor inyectado. |
+| RNF-SEG-01 (TLS) | 🟡 | `deploy/Caddyfile` exige TLS ≥ 1.2. **No probado** en una VPS real. |
+| RNF-SEG-02 (sin copias tras el plazo) | 🟡 | Ver criterio 7. |
+| RNF-SEG-03 (sin entrenamiento) | ✅ | La API solo escribe en `tmp/<jobId>/` y borra; no hay código de entrenamiento. Revisión de código. |
+| RNF-FIA-01 (guardado transaccional) | ✅ | `store.test.ts`: fallo a mitad de `saveResult` revierte todo; cierre sin `COMMIT` no deja registros parciales. |
+| RNF-FIA-02 (restauración 100 %) | ✅ | `store.test.ts`: huellas SHA-256, informe de faltantes, sin referencias rotas. |
+| RNF-DIS-01 (sin conexión) | ✅ | `export.test.ts` y E2E: exportar y consultar el historial con el servidor apagado. |
+| RNF-DIS-02 (red interrumpida) | ✅ | `api-client.test.ts` (reintento con el mismo `jobId`), `renderer.test.ts` (reanudar sin duplicar). |
+| RNF-USA-01 (30 min de capacitación) | ❌ | Requiere prueba de usabilidad con analistas. |
+| RNF-USA-02 (no solo color) | 🟡 | Estados con símbolo, texto y estilo de trazo (UI, PNG y leyenda). **No se hizo la revisión visual en escala de grises** exigida por el SRS (solo se comprobó que el PNG tiene distintos niveles de gris). |
+| RNF-MAN-01 (módulos y contratos) | ✅ | Módulos separados; `docs/DECISIONES.md` registra cada cambio al contrato. |
+| RNF-MAN-02 (logs sin imágenes) | ✅ | `main.test.ts` (logger) y `test_api.py`; formato con fecha, módulo y `jobId`. |
+| RNF-POR-01 (Windows 10/11) | 🟡 | Ver criterio 1. |
+| RNF-POR-02 (evitar bloqueos para Linux) | 🟡 | La API corre en Windows y es portable; la app se desarrolló en Windows. No se probó en Linux/macOS. |
+| RNF-COM-01 (formatos) | ✅ | TIFF/PNG/JPEG de entrada; PDF, CSV UTF-8 y PNG de salida (validados con pdfjs, sharp y lectura directa). |
+
+## 6. Seguridad de la aplicación de escritorio
+
+- `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`; el renderer solo ve la API tipada de `preload` (E2E «seguridad»:
+  `require` y `process` no existen, y la API no expone `fs`, `fetch` ni SQL).
+- CSP restrictiva (`connect-src 'none'`: el renderer no puede salir a la red) y navegación/ventanas nuevas bloqueadas.
+- `getPreviewDataUrl` solo sirve `preview.png`/`thumb.png` dentro de `imagenes/` (`main.test.ts`).
+
+## 7. Pendientes y riesgos conocidos
+
+1. **Datos reales del laboratorio:** validar el motor (RNF-CAL-01 a 03), calibrar umbrales de calidad (D-28) y decidir bp/kDa y el marcador
+   real (el marcador de fábrica es un ejemplo, D-05).
+2. **U-Net:** sin pesos y sin PyTorch en este entorno; falta cargar los pesos de GelGenie y medir tiempo/RAM en CPU.
+3. **VPS:** probar `deploy/` (Caddy, systemd, TLS), medir 50 MB con 4 vCPU/4 GB y la purga a la hora real.
+4. **Windows:** ejecutar el instalador en Windows 10 y 11 limpios; considerar firma de código e ícono propio.
+5. **Sin autenticación** (decisión del equipo): restringir el acceso por red hasta definir un mecanismo.
+6. **Rotación:** con `rotationDeg ≠ 0` las anotaciones son aproximadas (D-31).
+7. **Funciones no implementadas:** gestión de analistas y JSON opcional en Configuración, arrastrar y soltar archivos (D-43).
+8. **Brechas de pruebas automáticas:** dibujo de recorte/zona de ruido con el ratón, restauración desde la UI, cancelación desde la
+   vista Procesando y la revisión visual en escala de grises.
+9. Las decisiones de contrato marcadas «a validar» (D-30, D-40) deben aprobarse en equipo (el contrato se versiona).
+
+## 8. Cómo reproducir esta verificación
+
+```bash
+npm install
+npm run lint
+npm run test:api                          # 64 pruebas de la API
+npm test -w apps/desktop                  # 114 pruebas (la de integración usa services/api/.venv)
+npm run test:e2e -w apps/desktop          # E2E en Electron (recompila better-sqlite3 y lo restaura)
+npm run dist -w apps/desktop              # instalador en apps/desktop/release/
+```
