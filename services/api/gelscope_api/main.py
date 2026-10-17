@@ -1,14 +1,17 @@
 """Aplicación FastAPI de Gelscope. Ejecutar con: uvicorn gelscope_api.main:create_app --factory."""
 from __future__ import annotations
 
+import logging
 import time
 from collections.abc import Callable
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
 
 from .config import Settings
 from .engine.base import Engine
+from .engine.classic import ClassicEngine
 from .engine.fake import FakeEngine
 from .errors import install_error_handlers
 from .jobs_repo import JobsRepo
@@ -19,8 +22,19 @@ from .temp_store import TempStore
 
 
 def build_engine(settings: Settings) -> Engine:
-    # Fase 1: solo el motor falso. ClassicEngine/UNetEngine llegan en la fase 2.
-    return FakeEngine()
+    """Elige el motor: UNetEngine si MODEL_PATH existe; si no, ClassicEngine (por defecto)."""
+    log = logging.getLogger("gelscope")
+    if settings.engine == "fake":
+        return FakeEngine()
+    if settings.model_path and Path(settings.model_path).is_file():
+        try:
+            from .engine.unet import UNetEngine
+            return UNetEngine(Path(settings.model_path))
+        except Exception:  # noqa: BLE001 - sin torch o pesos inválidos: se usa el clásico
+            log.exception("No se pudo cargar el modelo; se usa ClassicEngine")
+    elif settings.model_path:
+        log.warning("MODEL_PATH no existe (%s); se usa ClassicEngine", settings.model_path)
+    return ClassicEngine()
 
 
 def create_app(settings: Settings | None = None, engine: Engine | None = None,

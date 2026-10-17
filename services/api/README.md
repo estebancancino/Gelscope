@@ -1,3 +1,63 @@
 # Gelscope API
 
-Servicio FastAPI (fase 1 en adelante). Ver `docs/openapi.yaml`.
+Servicio FastAPI que implementa `docs/openapi.yaml` (5 endpoints bajo `/v1`, sin autenticación).
+
+## Ejecución
+
+```bash
+python -m venv .venv && .venv/Scripts/pip install -r requirements.txt   # Linux: .venv/bin/pip
+GELSCOPE_HOME=./var uvicorn gelscope_api.main:create_app --factory --port 8000
+```
+
+`GELSCOPE_HOME` contiene `jobs.db`, `tmp/<jobId>/` y `logs/`. Un solo proceso (un solo worker).
+
+## Variables de entorno
+
+| Variable | Predeterminado | Descripción |
+|---|---|---|
+| `GELSCOPE_HOME` | `var` | Carpeta de datos |
+| `MAX_IMAGE_BYTES` | `52428800` | Tamaño máximo de imagen (50 MiB) |
+| `JOB_TTL_SECONDS` | `3600` | Retención de temporales (tope 3600) |
+| `PURGE_INTERVAL_SECONDS` | `300` | Periodo de la purga |
+| `MAX_PENDING_JOBS` | `50` | Trabajos en cola antes de responder 503 |
+| `GELSCOPE_ENGINE` | `auto` | `auto` (clásico o U-Net) o `fake` |
+| `MODEL_PATH` | — | Pesos de la U-Net; si no existe se usa `ClassicEngine` |
+
+`/v1/health` informa el motor activo en `model.name` (`gelscope-classic` o `gelscope-unet`).
+
+## Motores
+
+- **ClassicEngine** (por defecto, sin pesos): perfiles de intensidad y `scipy.signal.find_peaks`.
+  Cubre carriles, bandas, presencia/ausencia, peso molecular (interpolación log-lineal con el
+  marcador), cuestionables y advertencias de calidad. Con rotación distinta de 0 las
+  coordenadas quedan en el recorte enderezado.
+- **UNetEngine** (opcional): U-Net con encoder ResNet-18, 1 canal de entrada y 2 clases,
+  inferencia por mosaicos de 1024 px con 64 px de solape.
+
+## Cómo colocar los pesos de GelGenie
+
+1. Instale PyTorch solo CPU y el extra del modelo:
+   `pip install torch --index-url https://download.pytorch.org/whl/cpu` y
+   `pip install -r requirements-model.txt`.
+2. Descargue los pesos publicados por el usuario `mattaq` en Hugging Face (modelo de
+   GelGenie con arquitectura U-Net/ResNet-18) y revise su licencia. Este repositorio **no**
+   los incluye ni los descarga.
+3. Convierta el archivo a un `state_dict` de `segmentation_models_pytorch.Unet("resnet18",
+   encoder_weights=None, in_channels=1, classes=2)` si hiciera falta y guárdelo, por ejemplo,
+   en `/opt/gelscope/models/gelgenie-resnet18.pt`.
+4. Defina `MODEL_PATH=/opt/gelscope/models/gelgenie-resnet18.pt` y reinicie el servicio.
+   Si el archivo no existe o no carga, la API arranca con `ClassicEngine`.
+
+### Ajuste fino (fuera de la VPS)
+
+El entrenamiento y el ajuste fino **no** se hacen en la VPS ni con imágenes enviadas por los
+analistas (RNF-SEG-03). Use un equipo aparte con las imágenes que el laboratorio autorice por
+escrito, ajuste los pesos con `segmentation-models-pytorch` y copie solo el archivo resultante
+a la VPS. Valide contra RNF-CAL-01 a RNF-CAL-03 antes de desplegarlo.
+
+## Pruebas
+
+```bash
+python -m pytest
+python -m ruff check .
+```

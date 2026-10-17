@@ -13,7 +13,7 @@ class Settings:
     job_ttl_seconds: int = 3600  # RNF-SEG-02: máximo 1 hora
     purge_interval_seconds: int = 300
     max_pending: int = 50
-    engine: str = "fake"
+    engine: str = "auto"
     model_path: str | None = None
     api_version: str = "1.0.0"
 
@@ -26,7 +26,7 @@ class Settings:
             job_ttl_seconds=min(int(e.get("JOB_TTL_SECONDS", 3600)), 3600),
             purge_interval_seconds=int(e.get("PURGE_INTERVAL_SECONDS", 300)),
             max_pending=int(e.get("MAX_PENDING_JOBS", 50)),
-            engine=e.get("GELSCOPE_ENGINE", "fake"),
+            engine=e.get("GELSCOPE_ENGINE", "auto"),
             model_path=e.get("MODEL_PATH") or None,
         )
 

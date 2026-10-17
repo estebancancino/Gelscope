@@ -41,3 +41,17 @@ Registro de decisiones razonables tomadas ante dudas o contradicciones que no bl
 | D-18 | `DELETE` de un trabajo completado | Conserva `state=completed`, borra los datos; `GET result` posterior devuelve `410`. |
 | D-19 | Arranque del servidor | `uvicorn gelscope_api.main:create_app --factory` (sin objeto `app` global, para no crear carpetas al importar). Se agrega `MAX_PENDING_JOBS` (50): cola llena → `503`. |
 | D-20 | Firma del motor | `Engine.analyze(image: Path, ...)` recibe la ruta del archivo, no los bytes, para poder leer por mosaicos. |
+
+## Fase 2 (motor)
+
+| # | Tema | Decisión |
+|---|------|----------|
+| D-21 | Rotación | Con `rotationDeg ≠ 0` el motor endereza el recorte y las coordenadas devueltas se expresan en ese recorte (más el desplazamiento del recorte). Sin rotación son exactamente las de la imagen original. |
+| D-22 | `bandThreshold` | Una banda se detecta si su prominencia es ≥ `bandThreshold` × la mayor prominencia de todo el gel. La confianza combina esa fuerza relativa (70 %) y la relación señal/ruido (30 %). |
+| D-23 | Tipo de carril propuesto | Sin `spec.lanes`: todos `sample`, salvo el carril 1 que es `marker` si la spec trae `marker`. |
+| D-24 | Señal con `task=lanes` | No se detectan bandas; los carriles `sample/control/marker` se informan `present`. |
+| D-25 | Códigos de `reasons` | Banda: `below_questionable_threshold`, `outside_marker_range`. Carril: `low_confidence_band`, `ambiguous_signal`, `marker_band_mismatch`. |
+| D-26 | `questionableCount` | Bandas cuestionables más carriles marcados que no tienen una banda cuestionable (no se cuenta dos veces). |
+| D-27 | Emparejar marcador | Más bandas que pesos: se usan las más intensas. Menos bandas (≥ 3): ventana contigua de pesos con mejor ajuste. R² mínimo 0.9 entre posición y log10(peso); si no, `no_valid_marker`. Bandas fuera del rango del marcador se extrapolan y se marcan cuestionables. |
+| D-28 | Calidad | Heurísticas (saturación > 1 % de píxeles en el máximo; desenfoque por gradiente relativo < 0.05; banda a < 1 % del borde superior/inferior o señal pegada a los bordes laterales = gel incompleto). Hay que calibrarlas con imágenes reales. |
+| D-29 | Mosaicos | `tiling.py` (1024 px, solape 64, promedio en solapes, cancelación entre mosaicos) lo usa `UNetEngine`; `ClassicEngine` opera con perfiles y no lo necesita. `UNetEngine` carga torch solo si hay `MODEL_PATH`. |
