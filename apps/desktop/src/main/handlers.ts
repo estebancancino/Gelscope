@@ -1,7 +1,7 @@
 // Implementación de la API tipada del renderer sobre M1, M3 y M4 (sin dependencias de Electron,
 // para poder probarla con Vitest).
 import { readFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join, resolve, sep } from 'node:path';
 import { NotFoundError, ValidationError } from '../shared/errors';
 import type { GelscopeApi } from '../shared/ipc';
 import { rescaleResult } from '../shared/rescale';
@@ -83,6 +83,19 @@ export function createHandlers({ store, api, dialogs, logger }: HandlerDeps): Ge
       } catch {
         logger.warn('no se encontró la vista previa', { analysisId });
         throw new NotFoundError('No se encontró la imagen del análisis.');
+      }
+    },
+    async getPreviewDataUrl(previewPath) {
+      // El renderer solo puede leer vistas previas generadas por Gelscope.
+      const abs = resolve(previewPath);
+      const inside = abs.startsWith(resolve(store.imagesDir) + sep);
+      if (!inside || !['preview.png', 'thumb.png'].includes(basename(abs))) {
+        throw new ValidationError('Ruta de vista previa no permitida.');
+      }
+      try {
+        return `data:image/png;base64,${(await readFile(abs)).toString('base64')}`;
+      } catch {
+        throw new NotFoundError('No se encontró la vista previa.');
       }
     },
     exportAll: (req) => exportAll(req, store, logger),

@@ -74,6 +74,8 @@ export interface GelscopeApi {
   saveDefaults(cfg: Defaults): Promise<void>;
   /** Imagen del análisis como data URL PNG de 8 bits (vista previa o miniatura). */
   getImageDataUrl(analysisId: string, kind: 'preview' | 'thumb'): Promise<string>;
+  /** Vista previa de una imagen recién importada (solo rutas dentro de la carpeta administrada). */
+  getPreviewDataUrl(previewPath: string): Promise<string>;
   // M4 · exportación
   exportAll(req: ExportRequest): Promise<ExportReport>;
 }
@@ -107,6 +109,7 @@ const METHODS: MethodMap = {
   loadDefaults: true,
   saveDefaults: true,
   getImageDataUrl: true,
+  getPreviewDataUrl: true,
   exportAll: true,
 };
 export const API_METHODS = Object.keys(METHODS) as (keyof GelscopeApi)[];

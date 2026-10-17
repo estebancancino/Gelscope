@@ -213,6 +213,7 @@ export interface BandDetail extends Band {
 export interface LaneDetail extends Omit<Lane, 'bands'> {
   itemId: string;
   reviewStatus: ReviewStatus;
+  decision?: ReviewDecisionRecord;
   bands: BandDetail[];
 }
 

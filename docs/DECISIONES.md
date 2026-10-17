@@ -70,3 +70,15 @@ Registro de decisiones razonables tomadas ante dudas o contradicciones que no bl
 | D-37 | CSV | Coma como separador y punto decimal. Columnas en español. Solo filas de banda (opción `includeEmptyLanes` para listar carriles sin bandas). BOM UTF-8 activado por defecto desde `exportAll`. Los textos que empiezan con `= + - @` se prefijan con `'` (inyección de fórmulas). |
 | D-38 | PDF | Fuentes estándar de PDF (WinAnsi): no se usan caracteres fuera de esa codificación (p. ej. flechas). Plantilla propia mientras el laboratorio no defina la final (DP-04 del SRS). |
 | D-39 | Dependencias nativas | `better-sqlite3` se compila con `npm rebuild`. Para ejecutar dentro de Electron hará falta `electron-rebuild` (fase 4/empaquetado). Los scripts de instalación de `electron` aún no están aprobados en npm. |
+
+## Fase 4 (interfaz React + Playwright)
+
+| # | Tema | Decisión |
+|---|------|----------|
+| D-40 | API del renderer (a validar) | Se agrega `getPreviewDataUrl(previewPath)` para mostrar la vista previa antes de crear el análisis. El proceso principal solo sirve `preview.png`/`thumb.png` dentro de `imagenes/`. |
+| D-41 | Importación en dos tiempos | Al elegir el archivo se valida y copia (con vista previa); el análisis se crea al pulsar «Continuar». Las importaciones abandonadas se limpian al iniciar la app (`cleanupOrphanImages`). |
+| D-42 | Propuesta de carriles | Al entrar a Especificar por primera vez se pide una propuesta automática (task = lanes). «Redetectar» se aplica sobre la especificación **actual** (no pisa ediciones hechas mientras se detecta) y permite «Volver a la propuesta anterior». |
+| D-43 | Fuera del MVP en Configuración | «Gestión de analistas» y «JSON opcional» (SRS 3.1.1) no se implementaron: los nombres se sugieren desde el historial. Tampoco hay arrastrar y soltar archivos (el renderer con sandbox no conoce rutas). |
+| D-44 | Vista de la rotación | La rotación se guarda y se aplica en el servidor; la vista no rota la imagen (las coordenadas siguen siendo las de la imagen original). |
+| D-45 | ABI de better-sqlite3 | Vitest necesita el módulo compilado para Node y Electron el compilado para Electron. `npm run test:e2e` (en `apps/desktop`) compila, recompila para Electron, ejecuta Playwright y vuelve a dejarlo para Node. |
+| D-46 | Carpeta de datos alternativa | `GELSCOPE_DATA_DIR` sustituye a `userData` (pruebas E2E y uso portátil). Los diálogos nativos se sustituyen en las pruebas con `dialog.showOpenDialog`. |

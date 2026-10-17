@@ -774,9 +774,11 @@ export class LocalStore {
             };
           },
         );
+        const laneDecision = lastBy.get(`lane:${c.id}`);
         return {
           index: c.indice as number,
           itemId: `lane:${c.id}`,
+          ...(laneDecision ? { decision: laneDecision } : {}),
           box: { x: c.caja_x as number, y: c.caja_y as number, width: c.caja_ancho as number, height: c.caja_alto as number },
           type: c.tipo as LaneType,
           signal: c.senal as LaneDetail['signal'],

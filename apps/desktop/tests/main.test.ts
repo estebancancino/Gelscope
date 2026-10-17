@@ -188,3 +188,22 @@ describe('rescaleResult', () => {
     expect(rescaleResult(r, 1)).toBe(r);
   });
 });
+
+describe('getPreviewDataUrl', () => {
+  it('solo sirve vistas previas dentro de la carpeta administrada', async () => {
+    const store = openStore();
+    const handlers = createHandlers({
+      store,
+      api: createApiClient({ baseUrl: 'http://127.0.0.1:1', maxRetries: 0 }),
+      logger: createLogger({ logsDir: tmpDir() }),
+      dialogs: { selectImageFile: async () => null, selectFolder: async () => null },
+    });
+    const src = join(tmpDir(), 'gel.png');
+    await writePng(src);
+    const info = await handlers.importImage(src);
+    expect((await handlers.getPreviewDataUrl(info.previewPath!)).startsWith('data:image/png;base64,')).toBe(true);
+    await expect(handlers.getPreviewDataUrl(src)).rejects.toThrow(/no permitida/);
+    await expect(handlers.getPreviewDataUrl(info.localPath)).rejects.toThrow(/no permitida/);
+    await expect(handlers.getPreviewDataUrl(join(store.imagesDir, '..', 'gelscope.db'))).rejects.toThrow(/no permitida/);
+  });
+});

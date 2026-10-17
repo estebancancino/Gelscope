@@ -8,6 +8,8 @@ import { createLogger } from './logger';
 import { LocalStore } from './m3/store';
 
 async function main(): Promise<void> {
+  // Carpeta de datos alternativa (pruebas E2E y uso portátil).
+  if (process.env['GELSCOPE_DATA_DIR']) app.setPath('userData', process.env['GELSCOPE_DATA_DIR']);
   await app.whenReady();
   const dataDir = app.getPath('userData');
   const logger = createLogger({ logsDir: join(dataDir, 'logs'), module: 'main' });

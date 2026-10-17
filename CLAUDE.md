@@ -23,5 +23,8 @@ Fuentes de verdad en `docs/` (SRS, contrato de funciones, `openapi.yaml`, `gelsc
 - `npm install` (raíz), `npm run lint`, `npm test`, `npm run dev:api`, `npm run dev:desktop`.
 - Python: entorno en `services/api/.venv` (Python 3.12); `python -m ruff check .`, `python -m pytest`.
 
+- Escritorio (`apps/desktop`): `npm run dev` (Electron + Vite), `npm run build`, `npm test` (Vitest, módulo nativo para Node), `npm run test:e2e` (Playwright; recompila `better-sqlite3` para Electron y lo restaura). Requiere `services/api/.venv` para la prueba E2E y la de integración.
+- Si `better-sqlite3` falla con «NODE_MODULE_VERSION», ejecute `npm run rebuild:node` (Vitest) o `npm run rebuild:electron` (app).
+
 ## Flujo de trabajo
 Por fases (0–6): al terminar cada una, pruebas en verde, commit claro y resumen breve.
