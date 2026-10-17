@@ -4,7 +4,7 @@ import type { BackupReport, Defaults, ExportFormat, RestoreReport } from '../../
 import { ConfirmDialog, Field, Spinner } from '../components/widgets';
 import { useApp } from '../context';
 import { formatBytes, WEIGHT_UNITS } from '../labels';
-import { formatWeights, parseWeights } from '../geometry';
+import { formatWeights, parseWeightsDetailed } from '../geometry';
 
 export function Configuracion() {
   const { api, orch, health, refreshHealth, fail, notify, clearAnalysis, detail } = useApp();
@@ -28,7 +28,11 @@ export function Configuracion() {
   async function save() {
     setBusy('save');
     try {
-      await orch.saveDefaults({ ...cfg!, marker: { ...cfg!.marker, weights: parseWeights(weights) } });
+      const parsed = parseWeightsDetailed(weights);
+      if (parsed.ignored.length) {
+        throw new Error(`No se entendieron estos pesos del marcador: ${parsed.ignored.join(' · ')}.`);
+      }
+      await orch.saveDefaults({ ...cfg!, marker: { ...cfg!.marker, weights: parsed.weights } });
       notify('ok', 'Configuración guardada. Los análisis nuevos usarán estos valores; los existentes no cambian.');
       await refreshHealth();
     } catch (e) {

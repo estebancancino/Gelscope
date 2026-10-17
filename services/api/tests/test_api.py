@@ -318,3 +318,73 @@ def test_jobid_mal_formado_en_get_y_delete_da_404(client):
     for bad in ("no-es-uuid", "urn:uuid:3f2a9c1e-5b7d-4e8a-9c21-7d4e5f6a8b90"):
         assert client.get(f"/v1/jobs/{bad}").status_code == 404
         assert client.delete(f"/v1/jobs/{bad}").status_code == 404
+
+
+# --- Segunda auditoría: memoria por canales/bits (B-1), ids canónicos (B-2), 413 en bombas ----
+
+def _tiff_header_only(width, height, samples, dtype):
+    import io
+
+    import numpy as np
+    import tifffile
+    buf = io.BytesIO()
+    shape = (height, width, samples) if samples > 1 else (height, width)
+    tifffile.imwrite(buf, np.zeros(shape, dtype), compression="zlib",
+                     photometric="rgb" if samples == 3 else "minisblack")
+    return buf.getvalue()
+
+
+def _post_tiff(c, data, width, height):
+    job_id, req = form(data, fmt="tiff")
+    req["data"]["metadata"] = req["data"]["metadata"].replace('"width": 100', f'"width": {width}') \
+        .replace('"height": 80', f'"height": {height}')
+    return job_id, c.post("/v1/jobs", **req)
+
+
+def test_tiff_rgb_float_enorme_se_rechaza_por_bytes_decodificados(make_client):
+    """RGB float32 de 8000×8000 px (64 M px, 768 MB decodificado) pesa unos KB comprimido: debe dar 413
+    aunque pase el tope de píxeles (antes agotaba ~3 GB de RAM)."""
+    c = make_client(max_image_pixels=100_000_000, max_decoded_bytes=400_000_000)
+    data = _tiff_header_only(8000, 8000, 3, "float32")
+    assert len(data) < 5_000_000
+    job_id, r = _post_tiff(c, data, 8000, 8000)
+    assert r.status_code == 413 and "decodificada" in r.json()["detail"]
+    assert tmp_files(c) == []
+
+
+def test_tiff_en_el_limite_de_bytes_se_acepta(make_client):
+    c = make_client(max_decoded_bytes=400_000_000)
+    data = _tiff_header_only(1000, 1000, 3, "uint16")  # 6 MB decodificados
+    job_id, r = _post_tiff(c, data, 1000, 1000)
+    assert r.status_code == 202
+    wait_state(c, job_id, {"completed"})
+
+
+def test_png_con_cabecera_de_bomba_da_413_no_415(client):
+    import struct
+    import zlib
+
+    def chunk(kind, body):
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+
+    ihdr = struct.pack(">IIBBBBB", 30000, 20000, 8, 0, 0, 0, 0)  # 600 M px
+    data = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(b""))
+            + chunk(b"IEND", b""))
+    job_id, req = form(data)
+    r = client.post("/v1/jobs", **req)
+    assert r.status_code == 413 and r.json()["code"] == "image_too_large"
+    assert tmp_files(client) == []
+
+
+def test_delete_y_result_con_ids_no_canonicos(client):
+    data = png_bytes()
+    job_id, first = post(client, data)
+    wait_state(client, job_id, {"completed"})
+    for variant in (job_id.upper(), "{" + job_id + "}", job_id.replace("-", "")):
+        r = client.get(f"/v1/jobs/{variant}/result")
+        assert r.status_code == 200 and r.json()["jobId"] == job_id, variant
+    for variant in (job_id.upper(), "{" + job_id + "}", job_id.replace("-", "")):
+        r = client.delete(f"/v1/jobs/{variant}")
+        assert r.status_code == 200 and r.json()["jobId"] == job_id, variant
+    assert tmp_files(client) == []
+    assert client.get(f"/v1/jobs/{job_id}/result").status_code == 410

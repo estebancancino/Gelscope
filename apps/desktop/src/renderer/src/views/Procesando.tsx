@@ -4,11 +4,14 @@ import type { JobStatus } from '../../../shared/types';
 import { useApp } from '../context';
 import { STAGES, userMessage } from '../labels';
 
+/** Errores que se repetirían igual con la misma imagen o especificación: no tiene sentido reintentar. */
+const PERMANENT = new Set(['ImageTooLargeError', 'UnsupportedMediaError', 'InvalidSpecError', 'JobConflictError']);
+
 export function Procesando() {
   const { orch, detail, setDetail, go, notify } = useApp();
   const analysisId = detail!.analysis.id;
   const [status, setStatus] = useState<JobStatus | null>(null);
-  const [error, setError] = useState<{ message: string; terminal: boolean } | null>(null);
+  const [error, setError] = useState<{ message: string; terminal: boolean; permanent: boolean } | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const jobId = useRef<string | undefined>(undefined);
   const submitted = useRef(false);
@@ -46,7 +49,9 @@ export function Procesando() {
         if ((e as Error).name === 'AbortError') return; // la cancelación la gestiona cancel()
         const terminal = Boolean((e as { details?: { terminal?: boolean } }).details?.terminal);
         if (terminal) finished.current = true; // el orquestador ya dejó el análisis como estaba
-        setError({ message: userMessage(e), terminal });
+        const permanent = PERMANENT.has((e as Error).name);
+        if (permanent) finished.current = true; // el envío no se aceptó: no hay nada que cancelar
+        setError({ message: userMessage(e), terminal, permanent });
       }
     },
     [orch, analysisId, setDetail, go, notify],
@@ -109,7 +114,7 @@ export function Procesando() {
       {error && (
         <div className="alert alert-error" role="alert">
           <strong>El análisis se interrumpió.</strong> {error.message}
-          {!error.terminal && (
+          {!error.terminal && !error.permanent && (
             <p>
               Su análisis local se conserva.{' '}
               {submitted.current
@@ -118,7 +123,7 @@ export function Procesando() {
             </p>
           )}
           <div className="row">
-            {error.terminal ? (
+            {error.permanent ? null : error.terminal ? (
               <button className="primary" onClick={() => void run('nuevo')}>
                 Analizar de nuevo
               </button>

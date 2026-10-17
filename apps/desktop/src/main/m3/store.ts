@@ -890,11 +890,12 @@ export class LocalStore {
   async deleteAnalysis(id: string): Promise<void> {
     this.requireAnalysis(id);
     const img = this.db.prepare('SELECT ruta_local FROM imagen WHERE analisis_id = ?').get(id) as Row | undefined;
+    // La ruta se valida ANTES de borrar nada: con una ruta inválida no se elimina ni el registro ni ninguna carpeta.
+    const dir = img ? dirname(toAbsolute(this.dataDir, img.ruta_local as string)) : null;
     this.tx('eliminar análisis', () => {
       this.db.prepare('DELETE FROM analisis WHERE id = ?').run(id);
     });
-    if (img) {
-      const dir = dirname(toAbsolute(this.dataDir, img.ruta_local as string));
+    if (dir) {
       await rm(dir, { recursive: true, force: true }).catch((e) =>
         this.log.warn('no se pudo borrar la carpeta de la imagen', { error: e }),
       );

@@ -19,6 +19,8 @@ GELSCOPE_HOME=./var uvicorn gelscope_api.main:create_app --factory --port 8000
 | `MAX_IMAGE_BYTES` | `52428800` | Tamaño máximo de imagen (50 MiB) |
 | `JOB_TTL_SECONDS` | `3600` | Retención de temporales (tope 3600) |
 | `PURGE_INTERVAL_SECONDS` | `300` | Periodo de la purga |
+| `MAX_IMAGE_PIXELS` | `100000000` | Tope de píxeles por imagen (413) |
+| `MAX_DECODED_BYTES` | `400000000` | Tope del tamaño decodificado: píxeles × canales × bytes por muestra (413) |
 | `MAX_PENDING_JOBS` | `50` | Trabajos en cola antes de responder 503 |
 | `GELSCOPE_ENGINE` | `auto` | `auto` (clásico o U-Net) o `fake` |
 | `MODEL_PATH` | — | Pesos de la U-Net; si no existe se usa `ClassicEngine` |

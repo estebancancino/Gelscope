@@ -518,7 +518,7 @@ describe('correcciones de la auditoría: restauración segura y rutas válidas (
     const { toAbsolute } = await import('../src/main/m3/images');
     const dir = tmpDir();
     expect(toAbsolute(dir, 'imagenes/x/original.png').startsWith(join(dir, 'imagenes'))).toBe(true);
-    for (const bad of ['imagenes/../../Documents/tesis/original.tif', '../fuera/x.png', 'C:/Windows/x.png', '/etc/passwd', 'otra/x.png', 'imagenes/..' + String.fromCharCode(92) + 'x']) {
+    for (const bad of ['imagenes/../../Documents/tesis/original.tif', '../fuera/x.png', 'C:/Windows/x.png', '/etc/passwd', 'otra/x.png', 'imagenes/x.tif', 'imagenes', 'imagenes/', 'imagenes/a/b/c.png', 'imagenes2/a/b.png', 'IMAGENES/a/b.png', 'imagenes/..' + String.fromCharCode(92) + 'x']) {
       expect(() => toAbsolute(dir, bad), bad).toThrow(StorageError);
     }
   });
@@ -546,6 +546,16 @@ describe('correcciones de la auditoría: restauración segura y rutas válidas (
     s.db.prepare('UPDATE imagen SET ruta_local = ?').run(`imagenes/../../${victim.split(/[/\\]/).slice(-2).join('/')}`);
     await expect(s.deleteAnalysis(analysis.id)).rejects.toBeInstanceOf(StorageError);
     expect(existsSync(victim)).toBe(true);
+  });
+
+  it('una ruta inválida no borra ni el registro ni la carpeta «imagenes» (B-4)', async () => {
+    const s = openStore();
+    const { analysis, image } = await newAnalysis(s, 'M-1');
+    s.db.prepare('UPDATE imagen SET ruta_local = ?').run('imagenes/x.tif');
+    await expect(s.deleteAnalysis(analysis.id)).rejects.toBeInstanceOf(StorageError);
+    expect(s.listAnalyses()).toHaveLength(1); // el registro sigue ahí
+    expect(existsSync(s.imagesDir)).toBe(true);
+    expect(existsSync(image.localPath)).toBe(true); // la imagen real tampoco se tocó
   });
 
   it('el manifiesto no puede apuntar a otro archivo que la base real', async () => {

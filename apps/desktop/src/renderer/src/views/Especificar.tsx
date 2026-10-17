@@ -14,6 +14,7 @@ import {
   laneRegion,
   moveSeparator,
   parseWeights,
+  parseWeightsDetailed,
   specProblems,
   syncLaneTypes,
   withSeparators,
@@ -47,7 +48,13 @@ export function Especificar() {
   const lanes = laneBoxes(spec, width, height);
   const region = laneRegion(spec, width, height);
   const seps = spec.laneSeparatorsX ?? [];
-  const problems = specProblems(spec, width, height);
+  const ignoredWeights = parseWeightsDetailed(weightsText).ignored;
+  const problems = [
+    ...specProblems(spec, width, height),
+    ...(ignoredWeights.length
+      ? [`No se entendieron estos pesos del marcador: ${ignoredWeights.join(' · ')}. Escriba, por ejemplo, «10000 5000 3000» o «97,4 66,2».`]
+      : []),
+  ];
   const stale = detail!.analysis.stale;
 
   const update = useCallback((next: Spec) => {

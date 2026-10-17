@@ -202,7 +202,10 @@ export function toRelative(dataDir: string, p: string): string {
 export function toAbsolute(dataDir: string, rel: string): string {
   const abs = resolve(dataDir, ...rel.split('/'));
   const root = resolve(dataDir, 'imagenes') + sep;
-  if (isAbsolute(rel) || rel.split(/[/\\]/).includes('..') || !abs.startsWith(root)) {
+  // Forma exacta: imagenes/<carpeta>/<archivo>. Con menos niveles, borrar «la carpeta de la imagen»
+  // vaciaría toda `imagenes/` (B-4).
+  const shape = /^imagenes\/[^/\\]+\/[^/\\]+$/;
+  if (isAbsolute(rel) || !shape.test(rel) || rel.split(/[/\\]/).includes('..') || !abs.startsWith(root)) {
     throw new StorageError('La ruta de la imagen guardada no es válida.');
   }
   return abs;

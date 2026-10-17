@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 
 from ..engine.base import EngineError
-from ..engine.imageio import probe_size
+from ..engine.imageio import ImageTooBigError, probe_image
 from ..errors import (
     ImageTooLarge,
     InvalidSpec,
@@ -97,15 +97,24 @@ async def submit_job(
         raise UnsupportedMedia("El SHA-256 de la imagen no coincide con metadata.imageSha256",
                                jobId)
     try:
-        width, height = await run_in_threadpool(probe_size, st.store.image_path(jobId))
+        header = await run_in_threadpool(probe_image, st.store.image_path(jobId))
+    except ImageTooBigError as exc:
+        st.store.delete_job(jobId)
+        raise ImageTooLarge(f"La imagen es demasiado grande: {exc}", jobId) from None
     except EngineError as exc:
         st.store.delete_job(jobId)
         raise UnsupportedMedia(f"La imagen está dañada o es ilegible: {exc}", jobId) from None
+    width, height = header.width, header.height
     if width * height > st.settings.max_image_pixels:
         st.store.delete_job(jobId)
         raise ImageTooLarge(
             f"La imagen tiene {width}×{height} px; el máximo es {st.settings.max_image_pixels} "
             "píxeles", jobId)
+    if header.decoded_bytes > st.settings.max_decoded_bytes:
+        st.store.delete_job(jobId)
+        raise ImageTooLarge(
+            f"La imagen ocuparía {header.decoded_bytes // 1_000_000} MB decodificada; el máximo "
+            f"es {st.settings.max_decoded_bytes // 1_000_000} MB (px × canales × bytes)", jobId)
     if (width, height) != (meta.width, meta.height):
         st.store.delete_job(jobId)
         raise UnsupportedMedia(
@@ -164,13 +173,13 @@ def get_job_result(request: Request, job_id: str):
     st = request.app.state
     job = _load(request, job_id)
     if job.state == "expired" or (job.state == "completed" and job.data_deleted):
-        raise JobExpired("El resultado ya fue eliminado", job_id)
+        raise JobExpired("El resultado ya fue eliminado", job.job_id)
     if job.state != "completed":
-        raise JobNotReady(f"El trabajo está en estado {job.state}", job_id)
+        raise JobNotReady(f"El trabajo está en estado {job.state}", job.job_id)
     try:
-        payload = st.store.read_result(job_id)
+        payload = st.store.read_result(job.job_id)  # id canónico (no el texto crudo de la URL)
     except FileNotFoundError:
-        raise JobExpired("El resultado ya fue eliminado", job_id) from None
+        raise JobExpired("El resultado ya fue eliminado", job.job_id) from None
     return JSONResponse(json.loads(payload))
 
 
@@ -178,7 +187,7 @@ def get_job_result(request: Request, job_id: str):
 def cancel_job(request: Request, job_id: str):
     """cancelJob (RF-07, RF-27): idempotente; borra imagen y artefactos."""
     st = request.app.state
-    _load(request, job_id)
+    job_id = _load(request, job_id).job_id  # id canónico
     job = purge_job(st.repo, st.store, job_id, "cancelled")
     deleted = not st.store.job_dir(job_id).exists()
     log.info("trabajo eliminado state=%s", job.state, extra={"job_id": job_id})

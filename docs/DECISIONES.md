@@ -103,3 +103,13 @@ Registro de decisiones razonables tomadas ante dudas o contradicciones que no bl
 | D-55 | Salir de «Procesando» | Cancela el trabajo en el servidor y restaura el estado del análisis. El `jobId` se genera antes de enviar y un envío fallido se reintenta con el mismo id; un fallo o expiración del servidor exige un id nuevo («Analizar de nuevo»). |
 | D-56 | Pesos escritos a mano | Coma pegada a dígitos = decimal; separadores: espacio, «;» o «, ». Los pesos del marcador deben ir de mayor a menor. |
 | D-57 | Decisiones de revisión | `getAnalysis`, «Deshacer» y el PDF consideran solo las del resultado vigente; la auditoría las conserva todas. |
+
+## Segunda auditoría
+
+| # | Tema | Decisión |
+|---|------|----------|
+| D-58 | Tope de memoria por tamaño decodificado (a validar) | Además de `MAX_IMAGE_PIXELS`, `MAX_DECODED_BYTES` (400 MB por defecto) limita `ancho × alto × canales × bytes por muestra`, leído de la cabecera. Responde `413 image_too_large`. Una «bomba de descompresión» de Pillow también da 413 (antes 415). Medido: el peor caso permitido usa ≈1,2 GB (motor clásico, imágenes sintéticas). |
+| D-59 | `MemoryMax=3G` en systemd | Red de seguridad: si el proceso se descontrola, systemd lo reinicia en vez de agotar la VPS. No sustituye a los topes de D-58. |
+| D-60 | Reescalado de la especificación (A3) | En la propuesta de carriles (`task=lanes`) el proceso principal envía la especificación en coordenadas de la copia reducida (`rescaleSpec(spec, 1/scale)`) y reescala el resultado al volver. El redondeo introduce hasta ±scale/2 px por coordenada. |
+| D-61 | Cancelación | `cancelAnalysis` es idempotente por `jobId` (la segunda llamada espera a la primera): evita que un envío que termina después de cancelar pise el estado previo del análisis. Los errores 413/415/422/409 del servidor son permanentes: no se ofrece «Reintentar». |
+| D-62 | Rutas de imagen y pesos | `imagen.ruta_local` debe tener exactamente la forma `imagenes/<carpeta>/<archivo>`; «Eliminar» valida antes de borrar. Los pesos del marcador ambiguos o inválidos (`1.500`, `10000,5000,3000`, `1e3`) se informan y bloquean el análisis en vez de adivinarse. |

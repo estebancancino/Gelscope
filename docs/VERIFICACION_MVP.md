@@ -11,8 +11,8 @@ este entorno · ❌ no verificado / pendiente.
 
 | Suite | Comando | Resultado |
 |---|---|---|
-| API (Python) | `npm run test:api` | **70 pruebas, todas pasan** |
-| Escritorio (Vitest, incluye la integración M1 ↔ API real) | `npm test -w apps/desktop` | **126 pruebas, todas pasan** |
+| API (Python) | `npm run test:api` | **74 pruebas, todas pasan** |
+| Escritorio (Vitest, incluye la integración M1 ↔ API real) | `npm test -w apps/desktop` | **129 pruebas, todas pasan** |
 | E2E (Playwright, Electron real + API real) | `npm run test:e2e -w apps/desktop` | **3 pruebas, pasan** (≈ 30 s) |
 | E2E sobre la app **empaquetada** | `GELSCOPE_EXE=…\release\win-unpacked\Gelscope.exe npx playwright test` | **3 pruebas, pasan** |
 | Linters | `npm run lint` (eslint, tsc aparte, ruff) | sin errores |
@@ -129,26 +129,42 @@ Tres repeticiones.
 
 Un agente auditor revisó el código sin modificarlo (0 críticos, 3 altos, 11 medios). Su veredicto fue «no listo para un piloto con usuarios
 reales»; las correcciones de abajo atienden los hallazgos altos y varios medios. **La auditoría no ejecutó el E2E ni validó el motor con geles
-reales**; las correcciones se verificaron con las pruebas de este documento (API 70, escritorio 126, E2E 3).
+reales**; las correcciones se verificaron con las pruebas de este documento (API 74, escritorio 129, E2E 3, reejecutado tras la segunda ronda de correcciones).
 
 | Hallazgo | Estado | Cambio |
 |---|---|---|
 | A1 Restaurar destruye el historial actual | ✅ corregido | Copia automática previa en `respaldos/antes-de-restaurar`; el diálogo y el informe lo indican. |
-| A2 TIFF comprimido agota la RAM | ✅ corregido | La API lee solo la cabecera y rechaza más de `MAX_IMAGE_PIXELS` (100 M, 413) antes de decodificar; TIFF multipágina lee solo la primera página. |
+| A2 TIFF comprimido agota la RAM | ✅ corregido (2.ª ronda) | La API lee solo la cabecera y rechaza (413) más de `MAX_IMAGE_PIXELS` (100 M) **y más de `MAX_DECODED_BYTES` (400 MB = píxeles × canales × bytes)**; TIFF multipágina lee solo la primera página; una «bomba» PNG da 413. La 2.ª auditoría mostró que contar solo píxeles dejaba pasar un RGB float32 de 2,6 MB que usaba 2,95 GB; con el tope de bytes el peor caso medido es ≈1,2 GB (imágenes sintéticas, motor clásico). |
 | A3 Redetectar sin reescalar la spec | ✅ corregido | La spec viaja en coordenadas de la copia reducida. |
-| M1 Cancelar/salir de Procesando deja el trabajo vivo | ✅ corregido | El `jobId` se conoce antes de enviar; salir de la vista o cancelar durante la subida borra el trabajo en el servidor y restaura el estado. |
+| M1 Cancelar/salir de Procesando deja el trabajo vivo | ✅ corregido (2.ª ronda: `cancelAnalysis` es idempotente por `jobId`; antes cancelar durante la subida lo ejecutaba dos veces y dejaba un análisis revisado en «Borrador») | El `jobId` se conoce antes de enviar; salir de la vista o cancelar durante la subida borra el trabajo en el servidor y restaura el estado. |
 | M2 Reintento con otro `jobId` | ✅ corregido | El reintento reutiliza el mismo `jobId`. |
 | M3 «Reintentar» tras `failed` | ✅ corregido | Un fallo o expiración del servidor ofrece «Analizar de nuevo» (id nuevo); solo los errores de red reanudan. |
 | M4 Imagen corrupta da 202 | ✅ corregido | 415 si la cabecera es ilegible o las dimensiones declaradas no coinciden (documentado en DECISIONES.md). |
-| M5 Pesos con coma decimal / «Corregir» | ✅ corregido | Coma o punto decimal, vista de lo leído, validación y pesos de mayor a menor. |
+| M5 Pesos con coma decimal / «Corregir» | ✅ corregido (2.ª ronda) | Coma o punto decimal, vista de lo leído, validación y pesos de mayor a menor. Lo ambiguo o inválido («10000,5000,3000», «1.500», «1e3», «0») **se informa y bloquea Analizar** en vez de descartarse en silencio. |
 | M6 Deshacer con resultados antiguos | ✅ corregido | Solo se consideran decisiones del resultado vigente. |
-| M10 Rutas con `..` en la base | ✅ corregido | `toAbsolute` valida; la restauración rechaza rutas manipuladas y exige que el manifiesto apunte a `gelscope.db`. |
-| UUID sin normalizar / 404 en ids mal formados | ✅ corregido | `jobId` canónico; GET/DELETE con id mal formado dan 404. |
+| M10 Rutas con `..` en la base | ✅ corregido (2.ª ronda) | `toAbsolute` exige la forma `imagenes/<carpeta>/<archivo>` (la 2.ª auditoría mostró que `imagenes/x.tif` borraba toda la carpeta); «Eliminar» valida antes de borrar; la restauración rechaza rutas manipuladas y exige que el manifiesto apunte a `gelscope.db`. |
+| UUID sin normalizar / 404 en ids mal formados | ✅ corregido (2.ª ronda) | `jobId` canónico en todas las rutas; GET/DELETE con id mal formado dan 404. La primera versión usaba el id crudo en `DELETE` y `result` (500 y 410 falso): corregido y probado. |
 | M7 Umbral relativo al gel | ❌ pendiente | Ver RF-13. |
 | M8 Imagen pasa por el temporal del SO | ❌ pendiente | Ver RNF-SEG-02. |
 | M9 Sin validar 50 MiB al importar; `http://` remoto | ❌ pendiente | La app sube igual y recién ahí recibe el 413; no advierte de HTTP no local. |
 | M11 CSV en Excel es-CL | ❌ pendiente | Ver RF-22. |
 | Hallazgos bajos (spec sin validación semántica, un solo carril, accesibilidad del diálogo y de los separadores, instancia única, dependencias de Python sin fijar, vista previa de 16 bits, etc.) | ❌ pendiente | Ver el informe de auditoría. |
+
+### 8.1 Segunda auditoría (17/10/2026)
+
+Una segunda auditoría concluyó que la primera ronda de correcciones **no era suficiente** (A2 explotable con RGB/float, regresión en `DELETE`/`result`
+con ids no canónicos, carrera al cancelar durante la subida, ruta `imagenes/<archivo>` sin cerrar, pesos ambiguos). Esos puntos se corrigieron
+(ver las filas «2.ª ronda» de arriba) y **se reejecutaron las pruebas y el E2E** (74 / 129 / 3). Además: `exportAll` valida los formatos; un error
+permanente del servidor (413, 415, 422, conflicto) ya no ofrece «Reintentar»; una bomba PNG da 413 en vez de 415.
+
+Quedan **pendientes** de esta ronda:
+- No hay conciliación al iniciar la app: **cerrar la ventana durante «Procesando»** deja el análisis en «Procesando» y el trabajo vivo en el servidor hasta una hora.
+- Las copias `respaldos/antes-de-restaurar` se acumulan sin poda ni comprobación de espacio libre; el rollback a mitad del intercambio de restauración no tiene prueba que inyecte un fallo.
+- El componente `Procesando` no tiene prueba de componente (la lógica está probada en el orquestador, no en la vista).
+- IPC como defensa en profundidad: `importImage`, `backupHistory`, `restoreHistory` y `destFolder` aceptan rutas arbitrarias del renderer y no hay `setPermissionRequestHandler` (solo explotable si el renderer se compromete).
+- `/v1/health` no informa `maxImagePixels` ni `maxDecodedBytes`; el cliente acepta hasta 400 M px al importar y recién falla al subir (relacionado con M9).
+- Dos POST simultáneos con el mismo `jobId` pueden pisarse el temporal (no reproducido).
+- Memoria con la U-Net/PyTorch no medida; las mediciones usan imágenes sintéticas.
 
 ## 9. Cómo reproducir esta verificación
 

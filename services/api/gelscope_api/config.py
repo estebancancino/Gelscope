@@ -11,6 +11,7 @@ class Settings:
     home: Path = Path("var")
     max_image_bytes: int = 52_428_800  # 50 MiB
     max_image_pixels: int = 100_000_000  # tope de píxeles: protege la RAM (RNF-SEG)
+    max_decoded_bytes: int = 400_000_000  # arreglo decodificado: px × canales × bytes
     job_ttl_seconds: int = 3600  # RNF-SEG-02: máximo 1 hora
     purge_interval_seconds: int = 300
     max_pending: int = 50
@@ -25,6 +26,7 @@ class Settings:
             home=Path(e.get("GELSCOPE_HOME", "var")),
             max_image_bytes=int(e.get("MAX_IMAGE_BYTES", 52_428_800)),
             max_image_pixels=int(e.get("MAX_IMAGE_PIXELS", 100_000_000)),
+            max_decoded_bytes=int(e.get("MAX_DECODED_BYTES", 400_000_000)),
             job_ttl_seconds=min(int(e.get("JOB_TTL_SECONDS", 3600)), 3600),
             purge_interval_seconds=int(e.get("PURGE_INTERVAL_SECONDS", 300)),
             max_pending=int(e.get("MAX_PENDING_JOBS", 50)),

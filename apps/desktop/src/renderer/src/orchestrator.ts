@@ -63,6 +63,8 @@ export function createOrchestrator(api: GelscopeApi, opts: OrchestratorOptions =
   const now = opts.now ?? (() => new Date());
   /** Estado del análisis antes de enviar, para restaurarlo si se cancela o falla. */
   const previousStatus = new Map<string, AnalysisStatus>();
+  /** Cancelaciones en curso o ya hechas, por jobId: cancelar dos veces no debe pisar el estado (B-3). */
+  const cancellations = new Map<string, Promise<void>>();
 
   /** startAnalysis (RF-01 a RF-04): valida, importa y crea el análisis. */
   async function startAnalysis(source: string | ImageInfo, meta: AnalysisMeta) {
@@ -101,6 +103,7 @@ export function createOrchestrator(api: GelscopeApi, opts: OrchestratorOptions =
     const jobId = o.jobId ?? uuid();
     o.onJob?.(jobId); // el llamador conoce el id antes de enviar (M1, M2)
     if (!o.resume) {
+      cancellations.delete(jobId); // un envío nuevo con este id reemplaza cualquier cancelación anterior
       if (!previousStatus.has(jobId)) {
         const before = await api.getAnalysis(analysisId);
         previousStatus.set(jobId, before.analysis.status === 'processing' ? 'draft' : before.analysis.status);
@@ -149,12 +152,18 @@ export function createOrchestrator(api: GelscopeApi, opts: OrchestratorOptions =
   }
 
   /** cancelAnalysis (RF-07): cancela en el servidor y deja el análisis como estaba. */
-  async function cancelAnalysis(analysisId: string, jobId: string): Promise<void> {
-    await api.cancelJob(jobId).catch(() => undefined); // si no hay red, el servidor lo purga solo
-    await api.recordJob({ jobId, analysisId, task: 'full', state: 'cancelled' }).catch(() => undefined);
-    const prev = previousStatus.get(jobId) ?? 'draft';
-    await api.setStatus(analysisId, prev);
-    previousStatus.delete(jobId);
+  function cancelAnalysis(analysisId: string, jobId: string): Promise<void> {
+    const running = cancellations.get(jobId);
+    if (running) return running; // idempotente: la segunda llamada espera a la primera y no hace nada más
+    const work = (async () => {
+      await api.cancelJob(jobId).catch(() => undefined); // si no hay red, el servidor lo purga solo
+      await api.recordJob({ jobId, analysisId, task: 'full', state: 'cancelled' }).catch(() => undefined);
+      const prev = previousStatus.get(jobId) ?? 'draft';
+      await api.setStatus(analysisId, prev);
+      previousStatus.delete(jobId);
+    })();
+    cancellations.set(jobId, work);
+    return work;
   }
 
   /** reviewItem (RF-16): confirma, descarta o corrige; devuelve el análisis actualizado. */

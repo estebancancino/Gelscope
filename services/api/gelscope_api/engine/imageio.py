@@ -31,17 +31,36 @@ class GrayImage:
 
 def _to_gray(arr: np.ndarray) -> np.ndarray:
     if arr.ndim == 3 and arr.shape[-1] in (3, 4):
-        return arr[..., :3].astype(np.float32).mean(axis=-1)
+        # Acumula canal por canal: evita materializar una copia float32 de todos los canales.
+        gray = arr[..., 0].astype(np.float32)
+        gray += arr[..., 1]
+        gray += arr[..., 2]
+        gray /= 3
+        return gray
     while arr.ndim > 2:
         arr = arr[0]
     return arr
 
 
-def probe_size(path: Path) -> tuple[int, int]:
-    """Lee solo las dimensiones (ancho, alto) sin decodificar los píxeles.
+class ImageTooBigError(EngineError):
+    """La imagen es demasiado grande para decodificarla de forma segura."""
 
-    Lanza EngineError si la cabecera es ilegible. Sirve para rechazar imágenes enormes
-    (TIFF comprimidos de pocos KB) antes de gastar memoria.
+
+@dataclass(frozen=True)
+class ImageHeader:
+    """Datos de la cabecera: se leen sin decodificar los píxeles."""
+
+    width: int
+    height: int
+    decoded_bytes: int  # ancho × alto × canales × bytes por muestra
+
+
+def probe_image(path: Path) -> ImageHeader:
+    """Lee solo la cabecera (dimensiones, canales y profundidad) sin decodificar los píxeles.
+
+    Sirve para rechazar imágenes enormes antes de gastar memoria: un TIFF comprimido de pocos KB
+    puede decodificarse a gigabytes. Lanza EngineError si la cabecera es ilegible e
+    ImageTooBigError si Pillow la considera una bomba de descompresión.
     """
     try:
         with open(path, "rb") as fh:
@@ -50,13 +69,26 @@ def probe_size(path: Path) -> tuple[int, int]:
             import tifffile
             with tifffile.TiffFile(path) as tf:
                 page = tf.pages[0]
-                return int(page.imagewidth), int(page.imagelength)
+                w, h = int(page.imagewidth), int(page.imagelength)
+                samples = int(getattr(page, "samplesperpixel", 1) or 1)
+                return ImageHeader(w, h, w * h * samples * int(page.dtype.itemsize))
         if fmt in ("png", "jpeg"):
             with Image.open(path) as im:
-                return int(im.size[0]), int(im.size[1])
+                w, h = int(im.size[0]), int(im.size[1])
+                bands = len(im.getbands())
+                per_sample = 2 if im.mode == "I;16" else 4 if im.mode in ("I", "F") else 1
+                return ImageHeader(w, h, w * h * bands * per_sample)
+    except Image.DecompressionBombError as exc:
+        raise ImageTooBigError(str(exc)) from exc
     except Exception as exc:  # noqa: BLE001
         raise EngineError(f"No se pudo leer la cabecera de la imagen: {exc}") from exc
     raise EngineError("Formato de imagen no reconocido")
+
+
+def probe_size(path: Path) -> tuple[int, int]:
+    """Ancho y alto desde la cabecera (ver probe_image)."""
+    h = probe_image(path)
+    return h.width, h.height
 
 
 def load_gray(path: Path) -> GrayImage:

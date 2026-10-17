@@ -203,6 +203,15 @@ describe('exportAll (RF-24) y bloqueo por resultado obsoleto (RF-17)', () => {
     await expect(exportAll({ analysisId: id, formats: ['csv'], destFolder: dest }, store)).resolves.toBeDefined();
   });
 
+  it('rechaza formatos desconocidos (no se usan como extensión de archivo)', async () => {
+    const { store, id } = await reviewed();
+    const dest = join(tmpDir(), 'salida');
+    await expect(
+      exportAll({ analysisId: id, formats: ['../../x' as never], destFolder: dest }, store),
+    ).rejects.toBeInstanceOf(ExportError);
+    expect(existsSync(dest)).toBe(false);
+  });
+
   it('exige resultados y al menos un formato', async () => {
     const store = openStore();
     const { analysis } = await newAnalysis(store);

@@ -80,6 +80,7 @@ export async function exportAll(
   logger: Logger = nullLogger,
 ): Promise<ExportReport> {
   if (req.formats.length === 0) throw new ExportError('Seleccione al menos un formato.');
+  if (req.formats.some((f) => !['pdf', 'csv', 'png'].includes(f))) throw new ExportError('Formato de exportación no válido.');
   const detail = store.getAnalysis(req.analysisId);
   assertExportable(detail);
   const exportedAt = new Date().toISOString();

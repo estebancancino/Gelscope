@@ -11,7 +11,7 @@ Guía para instalar la API (FastAPI + uvicorn, un solo proceso) detrás de Caddy
 |---|---|
 | Sistema | Linux x86-64 con systemd (Ubuntu 22.04/24.04 o Debian 12) |
 | CPU | 4 vCPU |
-| RAM | 4 GB (una imagen de 25 MP cabe en ~1,5 GB con mosaicos de 1024 px) |
+| RAM | 4 GB. Con los topes por defecto (`MAX_IMAGE_PIXELS` 100 M y `MAX_DECODED_BYTES` 400 MB) el motor clásico usó como máximo ≈1,2 GB en las pruebas con imágenes sintéticas de gris/RGB (U-Net no medida) |
 | Disco | 20 GB (los temporales se purgan; el espacio lo ocupan el sistema, PyTorch y los pesos) |
 | GPU | No se usa |
 | Red | Puertos 80 y 443 abiertos; dominio con DNS apuntando a la VPS |
@@ -73,6 +73,7 @@ sudo nano /opt/gelscope/gelscope.env    # ajuste MAX_IMAGE_BYTES, JOB_TTL_SECOND
 |---|---|---|
 | `MAX_IMAGE_BYTES` | `52428800` | Tamaño máximo de imagen (50 MiB) |
 | `JOB_TTL_SECONDS` | `3600` | Retención máxima de temporales (RNF-SEG-02) |
+| `MAX_IMAGE_PIXELS` / `MAX_DECODED_BYTES` | `100000000` / `400000000` | Topes de píxeles y de tamaño decodificado; responden 413. Protegen la RAM frente a TIFF comprimidos enormes |
 | `PURGE_INTERVAL_SECONDS` | `300` | Purga periódica cada 5 minutos |
 | `GELSCOPE_ENGINE` | `auto` | U-Net si `MODEL_PATH` existe; si no, motor clásico |
 

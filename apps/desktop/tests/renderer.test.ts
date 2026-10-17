@@ -13,6 +13,7 @@ import {
   moveSeparator,
   parseNumber,
   parseWeights,
+  parseWeightsDetailed,
   specProblems,
   syncLaneTypes,
   withSeparators,
@@ -263,6 +264,32 @@ describe('orquestador: cancelar y reintentar (M1, M2, M3 de la auditoría)', () 
     expect(err.details?.terminal).toBeUndefined();
   });
 
+  it('cancelar dos veces (botón + envío que termina después) no pisa el estado previo (B-3)', async () => {
+    let finishSubmit: () => void = () => undefined;
+    const { api } = fakeApi({
+      getAnalysis: async () => detail('reviewed' as never),
+      submitJob: async (jobId) => {
+        await new Promise<void>((r) => (finishSubmit = r));
+        return { accepted: { jobId, state: 'queued', expiresAt: 'x' }, scale: 1 };
+      },
+    });
+    const statuses: string[] = [];
+    api.setStatus = async (_id, st) => void statuses.push(st);
+    const cancelJob = vi.fn(async () => undefined);
+    api.cancelJob = cancelJob;
+    const o = createOrchestrator(api, quick);
+    const ctl = new AbortController();
+    const run = o.runFullAnalysis('a1', { signal: ctl.signal }).catch((e) => e);
+    await new Promise((r) => setTimeout(r, 10));
+    ctl.abort();
+    const byButton = o.cancelAnalysis('a1', JOB); // la persona pulsa «Cancelar» mientras sube
+    finishSubmit();
+    expect(await run).toBeInstanceOf(AbortedError); // el envío termina y vuelve a cancelar
+    await byButton;
+    expect(statuses).toEqual(['reviewed']); // una sola restauración, con el estado correcto
+    expect(cancelJob).toHaveBeenCalledTimes(1);
+  });
+
   it('requestLaneProposal: cancelar durante el envío no deja trabajo remoto', async () => {
     const ctl = new AbortController();
     const { api } = fakeApi({
@@ -331,6 +358,15 @@ describe('geometría de Especificar', () => {
     expect(parseWeights('10000, 5000;3000 1000.5')).toEqual([10000, 5000, 3000, 1000.5]);
     expect(parseWeights('97,4 66,2 45')).toEqual([97.4, 66.2, 45]); // coma decimal (M5)
     expect(parseWeights('97,4, 66,2, 45')).toEqual([97.4, 66.2, 45]);
+    // B-5: lo ambiguo o inválido se informa, no se descarta en silencio
+    expect(parseWeightsDetailed('10000,5000,3000')).toEqual({ weights: [], ignored: ['10000,5000,3000'] });
+    expect(parseWeightsDetailed('1.500 1000 500')).toEqual({ weights: [1000, 500], ignored: ['1.500'] });
+    expect(parseWeightsDetailed('1,500')).toEqual({ weights: [], ignored: ['1,500'] });
+    expect(parseWeightsDetailed('1e3 500 0 1 000')).toEqual({ weights: [500, 1], ignored: ['1e3', '0', '000'] });
+    expect(parseWeightsDetailed('97,4 66,2 45')).toEqual({ weights: [97.4, 66.2, 45], ignored: [] });
+    expect(parseWeightsDetailed('10000, 5000, 3000, 1000')).toEqual({ weights: [10000, 5000, 3000, 1000], ignored: [] });
+    expect(parseNumber('1.500')).toBeNull(); // ambiguo: «Corregir» pide aclarar
+    expect(parseNumber('1250')).toBe(1250);
     expect(parseNumber('abc')).toBeNull();
     expect(parseNumber('0')).toBeNull();
     expect(parseNumber('-5')).toBeNull();

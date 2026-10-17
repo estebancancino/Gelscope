@@ -67,16 +67,31 @@ export function withSeparators(spec: Spec, seps: number[], width: number, height
 }
 
 export function parseWeights(text: string): number[] {
-  return text
-    .split(/;|,\s+|\s+/)
-    .map(parseNumber)
-    .filter((n): n is number => n !== null);
+  return parseWeightsDetailed(text).weights;
+}
+
+/** «1,500» o «1.500»: podría ser 1,5 o mil quinientos; no se adivina, se pide aclarar. */
+const AMBIGUOUS = /^\d{1,3}[.,]\d{3}$/;
+
+/**
+ * Como parseWeights, pero informa los fragmentos que no se entendieron (inválidos o ambiguos) en vez de
+ * descartarlos en silencio: «10000,5000,3000» (comas sin espacio), «1.500», «1e3», «0», «1 000».
+ */
+export function parseWeightsDetailed(text: string): { weights: number[]; ignored: string[] } {
+  const weights: number[] = [];
+  const ignored: string[] = [];
+  for (const token of text.split(/;|,\s+|\s+/).map((t) => t.trim()).filter(Boolean)) {
+    const n = AMBIGUOUS.test(token) ? null : parseNumber(token);
+    if (n === null) ignored.push(token);
+    else weights.push(n);
+  }
+  return { weights, ignored };
 }
 
 /** Número escrito por una persona: acepta coma o punto decimal. null si no es un número mayor que cero. */
 export function parseNumber(text: string): number | null {
   const t = text.trim().replace(',', '.');
-  if (!/^\d+(\.\d+)?$/.test(t)) return null;
+  if (!/^\d+(\.\d+)?$/.test(t) || AMBIGUOUS.test(text.trim())) return null;
   const n = Number(t);
   return n > 0 && Number.isFinite(n) ? n : null;
 }

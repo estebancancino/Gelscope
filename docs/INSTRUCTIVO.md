@@ -211,6 +211,7 @@ Datos en `/opt/gelscope`: `jobs.db`, `tmp/`, `logs/`.
 | `JOB_TTL_SECONDS` | `3600` | Retención de temporales (máximo 1 hora) |
 | `PURGE_INTERVAL_SECONDS` | `300` | Periodo de la purga |
 | `MAX_IMAGE_PIXELS` | `100000000` | Tope de píxeles por imagen (413); evita que un TIFF comprimido agote la RAM |
+| `MAX_DECODED_BYTES` | `400000000` | Tope del tamaño decodificado (píxeles × canales × bytes por muestra, 413). Un RGB de 16 bits cuenta el triple que un gris |
 | `MAX_PENDING_JOBS` | `50` | Trabajos en cola antes de responder 503 |
 | `GELSCOPE_ENGINE` | `auto` | `auto` (U-Net si hay pesos; si no, motor clásico) |
 | `MODEL_PATH` | — | Archivo de pesos de la U-Net |
@@ -269,8 +270,8 @@ docs/            SRS, contrato de funciones, openapi.yaml, esquema SQL, DECISION
 ```bash
 npm install                       # raíz
 npm run lint                      # eslint + ruff
-npm run test:api                  # pytest (64 pruebas)
-npm test -w apps/desktop          # Vitest (114 pruebas, incluye integración con la API real)
+npm run test:api                  # pytest (74 pruebas)
+npm test -w apps/desktop          # Vitest (129 pruebas, incluye integración con la API real)
 npm run test:e2e -w apps/desktop  # Playwright en Electron real (recompila y restaura better-sqlite3)
 npm run dev:api                   # API con recarga en :8000
 npm run dev -w apps/desktop       # app en desarrollo
@@ -299,7 +300,7 @@ Documentación interactiva de FastAPI en `/docs` (con la API local en marcha).
 
 | Necesito… | Archivo |
 |---|---|
-| Entender una decisión | `docs/DECISIONES.md` (D-01 a D-50) |
+| Entender una decisión | `docs/DECISIONES.md` (D-01 a D-62) |
 | Qué está verificado y qué no | `docs/VERIFICACION_MVP.md` |
 | Instalar en la VPS | `deploy/DEPLOY.md` |
 | Cargar pesos de la U-Net | `services/api/README.md` |
