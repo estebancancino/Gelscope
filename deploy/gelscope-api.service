@@ -29,6 +29,8 @@ ProtectControlGroups=true
 RestrictSUIDSGID=true
 # PyTorch en CPU: limitar hilos evita competir con la API.
 Environment=OMP_NUM_THREADS=4
+# Tope de memoria: si algo se descontrola, systemd reinicia el servicio en vez de agotar la VPS
+MemoryMax=3G
 
 [Install]
 WantedBy=multi-user.target

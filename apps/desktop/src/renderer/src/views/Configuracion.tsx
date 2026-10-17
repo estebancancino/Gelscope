@@ -184,6 +184,7 @@ export function Configuracion() {
                 <ul>{restore.corruptFiles.map((f) => <li key={f}><code>{f}</code></li>)}</ul>
               </>
             )}
+            {restore.previousBackup && <p>Copia del historial anterior: <code>{restore.previousBackup}</code></p>}
             {restore.brokenReferences > 0 && <p>{restore.brokenReferences} imágenes quedaron sin archivo.</p>}
           </div>
         )}
@@ -194,6 +195,7 @@ export function Configuracion() {
           <p>
             Se reemplazará todo el historial actual por el de <code>{restoreFrom}</code>.
           </p>
+          <p className="hint">Antes de reemplazarlo, Gelscope guarda una copia del historial actual en la carpeta «respaldos» de sus datos.</p>
         </ConfirmDialog>
       )}
     </section>

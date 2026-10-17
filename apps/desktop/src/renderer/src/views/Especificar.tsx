@@ -360,6 +360,10 @@ export function Especificar() {
               />
             </Field>
           </div>
+          <p className="hint" data-testid="weights-read">
+            Se leerán {marker.weights.length} pesos: {marker.weights.length ? marker.weights.join(' · ') : 'ninguno'}. Use coma o punto
+            como decimal y separe los pesos con espacio, «;» o «, ».
+          </p>
           <button className="link" onClick={() => (setWeightsText(''), update({ ...spec, marker: undefined }))}>
             Analizar sin marcador
           </button>

@@ -25,7 +25,10 @@ export interface RunOptions {
   jobId?: string;
   resume?: boolean;
   onProgress?: (s: JobStatus) => void;
+  /** Se llama con el jobId ANTES de enviar, para poder cancelar o reintentar aunque el envío falle. */
   onJob?: (jobId: string) => void;
+  /** Se llama cuando el servidor ya aceptó el trabajo (desde ahí corresponde reanudar, no reenviar). */
+  onSubmitted?: () => void;
   signal?: AbortSignal;
 }
 
@@ -85,9 +88,9 @@ export function createOrchestrator(api: GelscopeApi, opts: OrchestratorOptions =
     const prev = previousStatus.get(jobId);
     if (task === 'full' && prev) await api.setStatus(analysisId, prev).catch(() => undefined);
     if (status.state === 'failed') {
-      throw new ModelServiceError(status.error?.detail || 'El servidor no pudo procesar la imagen.', { code: status.error?.code });
+      throw new ModelServiceError(status.error?.detail || 'El servidor no pudo procesar la imagen.', { code: status.error?.code, terminal: true });
     }
-    throw new GelscopeError(status.state === 'expired' ? 'El trabajo expiró en el servidor.' : 'El trabajo fue cancelado.');
+    throw new GelscopeError(status.state === 'expired' ? 'El trabajo expiró en el servidor.' : 'El trabajo fue cancelado.', { terminal: true });
   }
 
   /**
@@ -96,12 +99,20 @@ export function createOrchestrator(api: GelscopeApi, opts: OrchestratorOptions =
    */
   async function runFullAnalysis(analysisId: string, o: RunOptions = {}): Promise<AnalysisDetail> {
     const jobId = o.jobId ?? uuid();
+    o.onJob?.(jobId); // el llamador conoce el id antes de enviar (M1, M2)
     if (!o.resume) {
-      const before = await api.getAnalysis(analysisId);
-      previousStatus.set(jobId, before.analysis.status === 'processing' ? 'draft' : before.analysis.status);
-      await api.submitJob(jobId, 'full', analysisId);
+      if (!previousStatus.has(jobId)) {
+        const before = await api.getAnalysis(analysisId);
+        previousStatus.set(jobId, before.analysis.status === 'processing' ? 'draft' : before.analysis.status);
+      }
+      await api.submitJob(jobId, 'full', analysisId); // reintento con el mismo jobId: idempotente (RF-06)
+      if (o.signal?.aborted) {
+        // Se canceló mientras se subía la imagen: el servidor ya lo aceptó, hay que borrarlo.
+        await cancelAnalysis(analysisId, jobId);
+        throw new AbortedError();
+      }
     }
-    o.onJob?.(jobId);
+    o.onSubmitted?.();
     const status = await pollJob(jobId, o.onProgress, o.signal);
     if (status.state !== 'completed') return finishFailed(analysisId, jobId, 'full', status);
     const result = await api.getJobResult(jobId);
@@ -115,9 +126,10 @@ export function createOrchestrator(api: GelscopeApi, opts: OrchestratorOptions =
   /** requestLaneProposal (RF-08, RF-11): task = lanes sobre la copia reducida. */
   async function requestLaneProposal(analysisId: string, spec: Spec, o: Omit<RunOptions, 'jobId' | 'resume'> = {}): Promise<LaneProposal> {
     const jobId = uuid();
-    await api.submitJob(jobId, 'lanes', analysisId, spec);
     o.onJob?.(jobId);
     try {
+      await api.submitJob(jobId, 'lanes', analysisId, spec);
+      if (o.signal?.aborted) throw new AbortedError();
       const status = await pollJob(jobId, o.onProgress, o.signal);
       if (status.state !== 'completed') return await finishFailed(analysisId, jobId, 'lanes', status);
       const result = await api.getJobResult(jobId);

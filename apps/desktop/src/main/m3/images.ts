@@ -2,7 +2,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { copyFile, mkdir, open, rename, rm, stat, writeFile } from 'node:fs/promises';
-import { extname, isAbsolute, join, relative, sep } from 'node:path';
+import { extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import sharp from 'sharp';
 import {
   CorruptImageError,
@@ -194,8 +194,18 @@ export function toRelative(dataDir: string, p: string): string {
   return rel.split(sep).join('/');
 }
 
+/**
+ * Ruta relativa guardada en SQLite → ruta absoluta dentro de `dataDir/imagenes`.
+ * Rechaza rutas absolutas, con `..` o que salgan de esa carpeta (una base restaurada podría
+ * traer valores manipulados que hicieran borrar carpetas ajenas).
+ */
 export function toAbsolute(dataDir: string, rel: string): string {
-  return join(dataDir, ...rel.split('/'));
+  const abs = resolve(dataDir, ...rel.split('/'));
+  const root = resolve(dataDir, 'imagenes') + sep;
+  if (isAbsolute(rel) || rel.split(/[/\\]/).includes('..') || !abs.startsWith(root)) {
+    throw new StorageError('La ruta de la imagen guardada no es válida.');
+  }
+  return abs;
 }
 
 export const imageExt = (p: string): string => extname(p).toLowerCase();

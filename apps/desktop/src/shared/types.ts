@@ -314,6 +314,8 @@ export interface RestoreReport {
   corruptFiles: string[];
   /** Imágenes referenciadas por la base restaurada cuyo archivo no existe. */
   brokenReferences: number;
+  /** Respaldo automático del historial anterior, creado antes de reemplazarlo (A1). */
+  previousBackup?: string;
 }
 
 // ---- Exportación (M4) -----------------------------------------------------------------

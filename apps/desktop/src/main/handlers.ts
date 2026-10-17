@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { NotFoundError, ValidationError } from '../shared/errors';
 import type { GelscopeApi } from '../shared/ipc';
-import { rescaleResult } from '../shared/rescale';
+import { rescaleResult, rescaleSpec } from '../shared/rescale';
 import type { ApiClient } from './api-client';
 import type { Logger } from './logger';
 import { createReducedCopy } from './m3/images';
@@ -44,7 +44,10 @@ export function createHandlers({ store, api, dialogs, logger }: HandlerDeps): Ge
       }
       const useSpec = spec ?? detail.spec;
       if (task === 'full' && !useSpec) throw new ValidationError('Falta la especificación del análisis.');
-      const accepted = await api.submitJob(jobId, task, image, undefined, useSpec);
+      // La propuesta de carriles se calcula sobre la copia reducida: la especificación (recorte,
+      // zona de ruido, separadores) viaja en coordenadas de esa copia; el resultado se reescala al volver.
+      const sentSpec = useSpec && scale !== 1 ? rescaleSpec(useSpec, 1 / scale) : useSpec;
+      const accepted = await api.submitJob(jobId, task, image, undefined, sentSpec);
       store.recordJob({ jobId, analysisId, task, state: accepted.state });
       if (task === 'full') store.setStatus(analysisId, 'processing');
       return { accepted, scale };

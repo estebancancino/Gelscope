@@ -4,6 +4,7 @@ import type { BandDetail, LaneDetail, LaneType, ReviewAction, ReviewStatus, Weig
 import { GelCanvas, ReviewBadge } from '../components/widgets';
 import { useApp } from '../context';
 import { formatWeight, LANE_TYPE_LABEL, REASON_LABEL, SIGNAL_LABEL, WARNING_LABEL, WEIGHT_UNITS } from '../labels';
+import { parseNumber } from '../geometry';
 import { reviewProgress } from '../orchestrator';
 
 type Item = { kind: 'lane'; lane: LaneDetail } | { kind: 'band'; lane: LaneDetail; band: BandDetail };
@@ -233,6 +234,7 @@ function CorrectForm({ item, defaultUnit, onSave, onCancel }: { item: Item; defa
   const [value, setValue] = useState(item.kind === 'band' && item.band.molecularWeight ? String(item.band.molecularWeight.value) : '');
   const [unit, setUnit] = useState<WeightUnit>(item.kind === 'band' ? item.band.molecularWeight?.unit ?? defaultUnit : defaultUnit);
   const [type, setType] = useState<LaneType>(item.kind === 'lane' ? item.lane.type : 'sample');
+  const [problem, setProblem] = useState<string | null>(null);
   return (
     <form
       className="correct-form"
@@ -240,8 +242,12 @@ function CorrectForm({ item, defaultUnit, onSave, onCancel }: { item: Item; defa
       onSubmit={(e) => {
         e.preventDefault();
         if (item.kind === 'lane') return onSave({ type });
-        const n = Number(value.replace(',', '.'));
-        onSave({ molecularWeight: value.trim() === '' ? null : Number.isFinite(n) && n > 0 ? { value: n, unit } : null });
+        if (value.trim() === '') return onSave({ molecularWeight: null }); // vacío = quitar el peso, a propósito
+        const n = parseNumber(value);
+        if (n === null) {
+          return setProblem('Ingrese un número mayor que cero (por ejemplo 1250 o 97,4) o deje el campo vacío para quitar el peso.');
+        }
+        onSave({ molecularWeight: { value: n, unit } });
       }}
     >
       {item.kind === 'lane' ? (
@@ -259,7 +265,15 @@ function CorrectForm({ item, defaultUnit, onSave, onCancel }: { item: Item; defa
         <>
           <label>
             Peso molecular
-            <input aria-label="Nuevo peso molecular" value={value} onChange={(e) => setValue(e.target.value)} placeholder="vacío = sin valor" />
+            <input
+              aria-label="Nuevo peso molecular"
+              value={value}
+              onChange={(e) => {
+                setValue(e.target.value);
+                setProblem(null);
+              }}
+              placeholder="vacío = sin valor"
+            />
           </label>
           <select aria-label="Unidad" value={unit} onChange={(e) => setUnit(e.target.value as WeightUnit)}>
             {WEIGHT_UNITS.map((u) => (
@@ -267,6 +281,11 @@ function CorrectForm({ item, defaultUnit, onSave, onCancel }: { item: Item; defa
             ))}
           </select>
         </>
+      )}
+      {problem && (
+        <div className="alert alert-error" role="alert">
+          {problem}
+        </div>
       )}
       <button type="submit" className="primary">
         Guardar corrección

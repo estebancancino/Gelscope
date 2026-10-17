@@ -11,7 +11,10 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 
+from ..engine.base import EngineError
+from ..engine.imageio import probe_size
 from ..errors import (
+    ImageTooLarge,
     InvalidSpec,
     JobConflict,
     JobExpired,
@@ -37,9 +40,9 @@ def _load(request: Request, job_id: str) -> Job:
     """Carga el trabajo; si ya venció lo expira al momento (RF-27)."""
     st = request.app.state
     try:
-        UUID(job_id)
+        job_id = str(UUID(job_id))  # normaliza mayúsculas, llaves y guiones
     except ValueError:
-        raise InvalidSpec("jobId debe ser un UUID") from None
+        raise JobNotFound("No existe un trabajo con ese identificador") from None
     job = st.repo.get(job_id)
     if job is None:
         raise JobNotFound(job_id=job_id)
@@ -60,7 +63,7 @@ async def submit_job(
     """submitJob (RF-06, RNF-DIS-02): idempotente por jobId."""
     st = request.app.state
     try:
-        UUID(jobId)
+        jobId = str(UUID(jobId))  # forma canónica: un mismo UUID es siempre el mismo trabajo
     except ValueError:
         raise InvalidSpec("jobId debe ser un UUID") from None
     if task not in ("lanes", "full"):
@@ -93,6 +96,21 @@ async def submit_job(
         st.store.delete_job(jobId)
         raise UnsupportedMedia("El SHA-256 de la imagen no coincide con metadata.imageSha256",
                                jobId)
+    try:
+        width, height = await run_in_threadpool(probe_size, st.store.image_path(jobId))
+    except EngineError as exc:
+        st.store.delete_job(jobId)
+        raise UnsupportedMedia(f"La imagen está dañada o es ilegible: {exc}", jobId) from None
+    if width * height > st.settings.max_image_pixels:
+        st.store.delete_job(jobId)
+        raise ImageTooLarge(
+            f"La imagen tiene {width}×{height} px; el máximo es {st.settings.max_image_pixels} "
+            "píxeles", jobId)
+    if (width, height) != (meta.width, meta.height):
+        st.store.delete_job(jobId)
+        raise UnsupportedMedia(
+            f"Las dimensiones declaradas ({meta.width}×{meta.height}) no coinciden con la "
+            f"imagen ({width}×{height})", jobId)
     try:
         job = st.repo.create(jobId, task, sha, detected, meta.width, meta.height,
                              parsed_spec.model_dump_json() if parsed_spec else None,

@@ -11,8 +11,8 @@ este entorno · ❌ no verificado / pendiente.
 
 | Suite | Comando | Resultado |
 |---|---|---|
-| API (Python) | `npm run test:api` | **64 pruebas, todas pasan** |
-| Escritorio (Vitest, incluye la integración M1 ↔ API real) | `npm test -w apps/desktop` | **114 pruebas, todas pasan** |
+| API (Python) | `npm run test:api` | **70 pruebas, todas pasan** |
+| Escritorio (Vitest, incluye la integración M1 ↔ API real) | `npm test -w apps/desktop` | **126 pruebas, todas pasan** |
 | E2E (Playwright, Electron real + API real) | `npm run test:e2e -w apps/desktop` | **3 pruebas, pasan** (≈ 30 s) |
 | E2E sobre la app **empaquetada** | `GELSCOPE_EXE=…\release\win-unpacked\Gelscope.exe npx playwright test` | **3 pruebas, pasan** |
 | Linters | `npm run lint` (eslint, tsc aparte, ruff) | sin errores |
@@ -56,31 +56,31 @@ Tres repeticiones.
 | RF | Estado | Evidencia |
 |---|---|---|
 | RF-01 Importar imagen | ✅ | `images.test.ts` (TIFF 16 bits, PNG, JPEG); E2E (vista previa y metadatos). |
-| RF-02 Validar archivo | ✅ | `images.test.ts`: vacío, formato no admitido, truncado, corrupto, inexistente; mensaje específico en la UI. |
+| RF-02 Validar archivo | ✅ | `images.test.ts`: vacío, formato no admitido, truncado, corrupto, inexistente; mensaje específico en la UI. En el servidor, una imagen con cabecera ilegible o dimensiones que no coinciden da 415 (`test_api.py`, corrección M4). |
 | RF-03 Copia local | ✅ | `images.test.ts`: la copia sobrevive a borrar el origen; `store.test.ts`: rechaza imágenes fuera de la carpeta. |
 | RF-04 Metadatos | ✅ | `store.test.ts` (código y analista obligatorios, fecha automática); E2E (botón deshabilitado sin datos). |
 | RF-05 Sugerir analistas | ✅ | `store.test.ts` (sin duplicados, sin distinguir mayúsculas); UI con `datalist`. |
-| RF-06 Enviar a la VPS | ✅ | `api-client.test.ts` + `api-integration.test.ts` (multipart real, idempotencia, 200 en el reintento). |
-| RF-07 Progreso y cancelación | ✅ | `pytest` (etapas, cancelación entre etapas); `renderer.test.ts`; E2E muestra las 4 etapas. «Cancelar retorna a Especificar» solo verificado por prueba unitaria del orquestador, no en el E2E. |
+| RF-06 Enviar a la VPS | ✅ | `api-client.test.ts` + `api-integration.test.ts` (multipart real, idempotencia, 200 en el reintento); `renderer.test.ts`: el envío fallido se reintenta con el **mismo `jobId`** (corrección M2). |
+| RF-07 Progreso y cancelación | ✅ | `pytest` (etapas, cancelación entre etapas); `renderer.test.ts` (cancelar durante la subida, salir de Procesando, error terminal vs. de red; correcciones M1/M3); E2E muestra las 4 etapas. «Cancelar retorna a Especificar» y la salida de la vista Procesando solo están verificadas por pruebas unitarias del orquestador, no en el E2E. |
 | RF-08 Detectar carriles | ✅ | `test_engine.py`; E2E (4 carriles propuestos). |
 | RF-09 Clasificar carriles | ✅ | Motor respeta `spec.lanes`; UI permite cambiar el tipo (E2E lee el tipo del carril 1). |
 | RF-10 Ajustar especificación | ✅ | E2E: arrastre de separadores, agregar/quitar, umbrales, marcador. Recorte y zona de ruido: `test_engine.py` y control en la UI, **sin prueba E2E del dibujo con el ratón**. |
-| RF-11 Redetectar carriles | ✅ | E2E (reemplaza y ofrece volver). |
+| RF-11 Redetectar carriles | ✅ | E2E (reemplaza y ofrece volver). Con imágenes de más de 2048 px la especificación se reescala a la copia reducida (`main.test.ts`, corrección A3); **no hay E2E con una imagen grande**. |
 | RF-12 Detectar bandas | ✅ | `test_engine.py`; E2E. |
-| RF-13 Presencia/ausencia | ✅ | `test_engine.py` (`present/absent/empty/excluded`). |
-| RF-14 Peso molecular | ✅ | `test_engine.py` (error < 15 %, sin marcador → `null` + advertencia). Solo con geles sintéticos. |
+| RF-13 Presencia/ausencia | 🟡 | `test_engine.py` (`present/absent/empty/excluded`). **Limitación conocida (auditoría M7):** el umbral de bandas es relativo a la banda más fuerte de todo el gel, así que bandas débiles de muestra pueden salir «ausente» sin aviso (con un marcador muy intenso). Pendiente de normalizar por carril o usar un umbral absoluto. |
+| RF-14 Peso molecular | ✅ | `test_engine.py` (error < 15 %, sin marcador → `null` + advertencia). Solo con geles sintéticos. Los pesos del marcador aceptan coma o punto decimal y se muestran como se leyeron (`renderer.test.ts`, corrección M5). |
 | RF-15 Cuestionables | ✅ | `test_engine.py`; E2E (banda tenue → «Dudosa»). |
-| RF-16 Revisar | ✅ | Ver criterio 4. |
+| RF-16 Revisar | ✅ | Ver criterio 4. «Deshacer» y el PDF solo consideran decisiones del resultado vigente (`store.test.ts`, corrección M6); «Corregir» rechaza valores no numéricos (M5). |
 | RF-17 Resultados obsoletos | ✅ | `store.test.ts`; `export.test.ts` (bloqueo); E2E: cambiar la especificación muestra el aviso, deshabilita «Continuar a Exportar» y «Exportar». |
 | RF-18 Guardar localmente | ✅ | `store.test.ts` (transaccional, idempotente); E2E (reinicio). |
 | RF-19 Consultar historial | ✅ | `store.test.ts` (filtros, paginación); E2E (búsqueda, estado vacío, limpiar filtros). |
 | RF-20 Reabrir análisis | ✅ | E2E (reabre sin duplicar); `store.test.ts`. |
 | RF-21 PDF | ✅ | `export.test.ts` (identificación, imagen, resumen, resultados, revisiones, notas, versión del modelo, automático vs humano). Plantilla propia (DP-04 abierto). |
-| RF-22 CSV | ✅ | `export.test.ts`. Separador coma y punto decimal (ver D-37): en Excel con configuración regional que use coma decimal puede requerir importar como CSV. |
+| RF-22 CSV | 🟡 | `export.test.ts` (UTF-8, encabezados, una fila por banda). Separador coma y punto decimal (D-37): **en Excel con configuración regional es-CL se abre en una sola columna** (auditoría M11); hay que importarlo como CSV o cambiar el separador. Pendiente de decisión con el laboratorio. |
 | RF-23 PNG anotado | ✅ | `export.test.ts`; revisión visual de la imagen. Máximo 3.000 px de lado y leyenda debajo. Con rotación ≠ 0 las anotaciones son aproximadas (D-31). |
 | RF-24 Destino y estado | ✅ | E2E (carpeta, archivos creados y estado «Exportado»); `export.test.ts`. |
 | RF-25 Valores predeterminados | ✅ | `store.test.ts` (se copian, no se referencian). UI de Configuración probada en el E2E solo para la URL de la API. |
-| RF-26 Respaldo/restauración | ✅ | `store.test.ts` (instalación nueva, misma instalación, faltantes/dañados, incompatible); E2E crea el respaldo. La **restauración desde la UI** no está en el E2E. |
+| RF-26 Respaldo/restauración | ✅ | `store.test.ts` (instalación nueva, misma instalación, faltantes/dañados, incompatible); antes de restaurar se guarda una copia del historial actual en `respaldos/antes-de-restaurar` y las rutas de imagen manipuladas se rechazan (correcciones A1 y M10). E2E crea el respaldo; la **restauración desde la UI** no está en el E2E. |
 | RF-27 Eliminar copia temporal | 🟡 | Ver criterio 7. |
 
 ## 5. Requisitos no funcionales
@@ -90,8 +90,8 @@ Tres repeticiones.
 | RNF-REN-01 / 02 | 🟡 / ✅ | Sección 3. |
 | RNF-CAL-01 a 03 (calidad del modelo) | ❌ | **No validados**: no hay conjunto de validación del laboratorio. Solo pruebas sintéticas (error de peso < 15 %). El motor clásico es un marcador de posición hasta tener datos reales; la U-Net solo se probó con un predictor inyectado. |
 | RNF-SEG-01 (TLS) | 🟡 | `deploy/Caddyfile` exige TLS ≥ 1.2. **No probado** en una VPS real. |
-| RNF-SEG-02 (sin copias tras el plazo) | 🟡 | Ver criterio 7. |
-| RNF-SEG-03 (sin entrenamiento) | ✅ | La API solo escribe en `tmp/<jobId>/` y borra; no hay código de entrenamiento. Revisión de código. |
+| RNF-SEG-02 (sin copias tras el plazo) | 🟡 | Ver criterio 7. **Matiz (auditoría M8):** Starlette lee el cuerpo multipart completo antes del handler y lo guarda en el temporal del sistema; solo después la API lo copia a `tmp/<jobId>/`. Con `PrivateTmp=true` en systemd se limpia al reiniciar, pero no está verificado ni cortado el límite de tamaño durante la lectura (el `Caddyfile` sí lo limita a 51 MiB). |
+| RNF-SEG-03 (sin entrenamiento) | ✅ | La API solo escribe en `tmp/<jobId>/` (más el temporal del sistema, ver arriba) y borra; no hay código de entrenamiento. Revisión de código. |
 | RNF-FIA-01 (guardado transaccional) | ✅ | `store.test.ts`: fallo a mitad de `saveResult` revierte todo; cierre sin `COMMIT` no deja registros parciales. |
 | RNF-FIA-02 (restauración 100 %) | ✅ | `store.test.ts`: huellas SHA-256, informe de faltantes, sin referencias rotas. |
 | RNF-DIS-01 (sin conexión) | ✅ | `export.test.ts` y E2E: exportar y consultar el historial con el servidor apagado. |
@@ -125,13 +125,38 @@ Tres repeticiones.
    vista Procesando y la revisión visual en escala de grises.
 9. Las decisiones de contrato marcadas «a validar» (D-30, D-40) deben aprobarse en equipo (el contrato se versiona).
 
-## 8. Cómo reproducir esta verificación
+## 8. Auditoría independiente (17/10/2026) y correcciones
+
+Un agente auditor revisó el código sin modificarlo (0 críticos, 3 altos, 11 medios). Su veredicto fue «no listo para un piloto con usuarios
+reales»; las correcciones de abajo atienden los hallazgos altos y varios medios. **La auditoría no ejecutó el E2E ni validó el motor con geles
+reales**; las correcciones se verificaron con las pruebas de este documento (API 70, escritorio 126, E2E 3).
+
+| Hallazgo | Estado | Cambio |
+|---|---|---|
+| A1 Restaurar destruye el historial actual | ✅ corregido | Copia automática previa en `respaldos/antes-de-restaurar`; el diálogo y el informe lo indican. |
+| A2 TIFF comprimido agota la RAM | ✅ corregido | La API lee solo la cabecera y rechaza más de `MAX_IMAGE_PIXELS` (100 M, 413) antes de decodificar; TIFF multipágina lee solo la primera página. |
+| A3 Redetectar sin reescalar la spec | ✅ corregido | La spec viaja en coordenadas de la copia reducida. |
+| M1 Cancelar/salir de Procesando deja el trabajo vivo | ✅ corregido | El `jobId` se conoce antes de enviar; salir de la vista o cancelar durante la subida borra el trabajo en el servidor y restaura el estado. |
+| M2 Reintento con otro `jobId` | ✅ corregido | El reintento reutiliza el mismo `jobId`. |
+| M3 «Reintentar» tras `failed` | ✅ corregido | Un fallo o expiración del servidor ofrece «Analizar de nuevo» (id nuevo); solo los errores de red reanudan. |
+| M4 Imagen corrupta da 202 | ✅ corregido | 415 si la cabecera es ilegible o las dimensiones declaradas no coinciden (documentado en DECISIONES.md). |
+| M5 Pesos con coma decimal / «Corregir» | ✅ corregido | Coma o punto decimal, vista de lo leído, validación y pesos de mayor a menor. |
+| M6 Deshacer con resultados antiguos | ✅ corregido | Solo se consideran decisiones del resultado vigente. |
+| M10 Rutas con `..` en la base | ✅ corregido | `toAbsolute` valida; la restauración rechaza rutas manipuladas y exige que el manifiesto apunte a `gelscope.db`. |
+| UUID sin normalizar / 404 en ids mal formados | ✅ corregido | `jobId` canónico; GET/DELETE con id mal formado dan 404. |
+| M7 Umbral relativo al gel | ❌ pendiente | Ver RF-13. |
+| M8 Imagen pasa por el temporal del SO | ❌ pendiente | Ver RNF-SEG-02. |
+| M9 Sin validar 50 MiB al importar; `http://` remoto | ❌ pendiente | La app sube igual y recién ahí recibe el 413; no advierte de HTTP no local. |
+| M11 CSV en Excel es-CL | ❌ pendiente | Ver RF-22. |
+| Hallazgos bajos (spec sin validación semántica, un solo carril, accesibilidad del diálogo y de los separadores, instancia única, dependencias de Python sin fijar, vista previa de 16 bits, etc.) | ❌ pendiente | Ver el informe de auditoría. |
+
+## 9. Cómo reproducir esta verificación
 
 ```bash
 npm install
 npm run lint
-npm run test:api                          # 64 pruebas de la API
-npm test -w apps/desktop                  # 114 pruebas (la de integración usa services/api/.venv)
+npm run test:api                          # 70 pruebas de la API
+npm test -w apps/desktop                  # 126 pruebas (la de integración usa services/api/.venv)
 npm run test:e2e -w apps/desktop          # E2E en Electron (recompila better-sqlite3 y lo restaura)
 npm run dist -w apps/desktop              # instalador en apps/desktop/release/
 ```

@@ -11,6 +11,7 @@ import {
   evenSeparators,
   laneBoxes,
   moveSeparator,
+  parseNumber,
   parseWeights,
   specProblems,
   syncLaneTypes,
@@ -170,6 +171,113 @@ describe('orquestador M5', () => {
   });
 });
 
+describe('orquestador: cancelar y reintentar (M1, M2, M3 de la auditoría)', () => {
+  it('el jobId se informa ANTES de enviar, para poder cancelar durante la subida', async () => {
+    let resolveSubmit: () => void = () => undefined;
+    const order: string[] = [];
+    const { api } = fakeApi({
+      submitJob: async (jobId) => {
+        order.push('submit');
+        await new Promise<void>((r) => (resolveSubmit = r));
+        return { accepted: { jobId, state: 'queued', expiresAt: 'x' }, scale: 1 };
+      },
+    });
+    const o = createOrchestrator(api, quick);
+    const ctl = new AbortController();
+    const p = o.runFullAnalysis('a1', { signal: ctl.signal, onJob: () => order.push('onJob') });
+    const rejected = expect(p).rejects.toBeInstanceOf(AbortedError);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(order).toEqual(['onJob', 'submit']);
+    ctl.abort(); // la persona cancela mientras sube
+    resolveSubmit();
+    await rejected;
+  });
+
+  it('si se cancela durante la subida y el servidor ya lo aceptó, se borra en el servidor y se restaura el estado', async () => {
+    let finishSubmit: () => void = () => undefined;
+    const { api } = fakeApi({
+      submitJob: async (jobId) => {
+        await new Promise<void>((r) => (finishSubmit = r));
+        return { accepted: { jobId, state: 'queued', expiresAt: 'x' }, scale: 1 };
+      },
+    });
+    const cancelJob = vi.fn(async () => undefined);
+    const setStatus = vi.fn(async () => undefined);
+    api.cancelJob = cancelJob;
+    api.setStatus = setStatus;
+    const ctl = new AbortController();
+    const p = createOrchestrator(api, quick).runFullAnalysis('a1', { signal: ctl.signal });
+    const done = p.catch((e) => e);
+    await new Promise((r) => setTimeout(r, 10));
+    ctl.abort();
+    finishSubmit();
+    expect(await done).toBeInstanceOf(AbortedError);
+    expect(cancelJob).toHaveBeenCalledWith(JOB);
+    expect(setStatus).toHaveBeenCalledWith('a1', 'draft');
+  });
+
+  it('un envío fallido se reintenta con el MISMO jobId (RF-06, RNF-DIS-02)', async () => {
+    const sent: string[] = [];
+    let fail = true;
+    const { api } = fakeApi({
+      submitJob: async (jobId) => {
+        sent.push(jobId);
+        if (fail) throw new NetworkError();
+        return { accepted: { jobId, state: 'queued', expiresAt: 'x' }, scale: 1 };
+      },
+    });
+    let seenId = '';
+    const o = createOrchestrator(api, { sleep: async () => undefined }); // uuid real
+    await expect(o.runFullAnalysis('a1', { onJob: (id) => (seenId = id) })).rejects.toBeInstanceOf(NetworkError);
+    fail = false;
+    await o.runFullAnalysis('a1', { jobId: seenId });
+    expect(new Set(sent).size).toBe(1);
+    expect(sent).toHaveLength(2);
+  });
+
+  it('el reintento tras un fallo de envío conserva el estado original del análisis (no queda «processing»)', async () => {
+    const { api } = fakeApi({ getAnalysis: async () => detail('reviewed' as never) });
+    let n = 0;
+    api.submitJob = async (jobId) => {
+      if (++n === 1) throw new NetworkError();
+      return { accepted: { jobId, state: 'queued', expiresAt: 'x' }, scale: 1 };
+    };
+    api.getJobStatus = async () => ({ jobId: JOB, state: 'failed', progress: 0, cancellable: false });
+    const setStatus = vi.fn(async () => undefined);
+    api.setStatus = setStatus;
+    const o = createOrchestrator(api, quick);
+    await expect(o.runFullAnalysis('a1', { jobId: JOB })).rejects.toBeInstanceOf(NetworkError);
+    await expect(o.runFullAnalysis('a1', { jobId: JOB })).rejects.toBeInstanceOf(ModelServiceError);
+    expect(setStatus).toHaveBeenCalledWith('a1', 'reviewed');
+  });
+
+  it('un trabajo fallido o expirado produce un error terminal (no se debe reanudar el mismo jobId)', async () => {
+    for (const state of ['failed', 'expired'] as const) {
+      const { api } = fakeApi({ getJobStatus: async () => ({ jobId: JOB, state, progress: 0, cancellable: false }) });
+      const err = await createOrchestrator(api, quick).runFullAnalysis('a1').catch((e) => e);
+      expect(err.details.terminal, state).toBe(true);
+    }
+    // un error de red, en cambio, no es terminal
+    const { api } = fakeApi({ getJobStatus: async () => { throw new NetworkError(); } });
+    const err = await createOrchestrator(api, quick).runFullAnalysis('a1').catch((e) => e);
+    expect(err.details?.terminal).toBeUndefined();
+  });
+
+  it('requestLaneProposal: cancelar durante el envío no deja trabajo remoto', async () => {
+    const ctl = new AbortController();
+    const { api } = fakeApi({
+      submitJob: async (jobId) => {
+        ctl.abort();
+        return { accepted: { jobId, state: 'queued', expiresAt: 'x' }, scale: 1 };
+      },
+    });
+    const cancelJob = vi.fn(async () => undefined);
+    api.cancelJob = cancelJob;
+    await expect(createOrchestrator(api, quick).requestLaneProposal('a1', SPEC, { signal: ctl.signal })).rejects.toBeInstanceOf(AbortedError);
+    expect(cancelJob).toHaveBeenCalledWith(JOB);
+  });
+});
+
 describe('reviewProgress', () => {
   it('cuenta elementos señalados y revisados', () => {
     const d = detail();
@@ -220,7 +328,16 @@ describe('geometría de Especificar', () => {
   });
 
   it('valida pesos, recorte y rotación', () => {
-    expect(parseWeights('10000, 5000;3000 1000,5')).toEqual([10000, 5000, 3000, 1000, 5]);
+    expect(parseWeights('10000, 5000;3000 1000.5')).toEqual([10000, 5000, 3000, 1000.5]);
+    expect(parseWeights('97,4 66,2 45')).toEqual([97.4, 66.2, 45]); // coma decimal (M5)
+    expect(parseWeights('97,4, 66,2, 45')).toEqual([97.4, 66.2, 45]);
+    expect(parseNumber('abc')).toBeNull();
+    expect(parseNumber('0')).toBeNull();
+    expect(parseNumber('-5')).toBeNull();
+    expect(parseNumber('97,4')).toBe(97.4);
+    expect(specProblems({ ...SPEC, marker: { name: 'm', unit: 'bp', weights: [100, 200, 50] } }, 1000, 500)).toContain(
+      'Los pesos del marcador deben ir de mayor a menor.',
+    );
     expect(parseWeights('a, -4, 0')).toEqual([]);
     expect(specProblems({ ...SPEC, crop: { x: 900, y: 0, width: 300, height: 100 } }, 1000, 500)).toContain('El recorte sale de la imagen.');
     expect(specProblems({ ...SPEC, rotationDeg: 60 }, 1000, 500)[0]).toMatch(/rotación/);

@@ -21,8 +21,16 @@ class Clock:
         return self.t
 
 
-def png_bytes(seed: int = 0, size: int = 2048) -> bytes:
-    return b"\x89PNG\r\n\x1a\n" + bytes((seed + i) % 251 for i in range(size))
+def png_bytes(seed: int = 0, size: int | None = None, width: int = 100, height: int = 80) -> bytes:
+    """PNG real (ruido sembrado, distinto por *seed*) de width×height px; *size* se ignora."""
+    import io
+
+    import numpy as np
+    from PIL import Image
+    rng = np.random.default_rng(seed)
+    buf = io.BytesIO()
+    Image.fromarray(rng.integers(0, 256, (height, width, 3), dtype=np.uint8)).save(buf, "PNG")
+    return buf.getvalue()
 
 
 def form(data: bytes, job_id: str | None = None, task: str = "full", spec: dict | None = SPEC,

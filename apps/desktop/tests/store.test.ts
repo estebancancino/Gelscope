@@ -468,3 +468,92 @@ describe('respaldo y restauración (RF-26, RNF-FIA-02)', () => {
     expect(existsSync(join(s.dataDir, '.restore'))).toBe(false);
   });
 });
+
+describe('correcciones de la auditoría: deshacer solo sobre el resultado vigente (M6)', () => {
+  it('tras reprocesar, las decisiones del resultado anterior no se listan ni se deshacen', async () => {
+    const s = openStore();
+    const { analysis } = await newAnalysis(s);
+    s.saveResult(analysis.id, makeResult());
+    const old = s.getAnalysis(analysis.id).result!.lanes[1].bands[1];
+    s.saveDecision({ itemId: old.itemId, action: 'confirm', analyst: 'Ana', decidedAt: new Date().toISOString() });
+    expect(s.getAnalysis(analysis.id).decisions).toHaveLength(1);
+    s.saveResult(analysis.id, makeResult('22222222-2222-4222-8222-222222222222')); // reproceso
+    const d = s.getAnalysis(analysis.id);
+    expect(d.decisions).toEqual([]); // ni el PDF ni «Deshacer» ven decisiones viejas
+    expect(() => s.undoLastDecision(analysis.id, 'Ana')).toThrow(NothingToUndoError);
+    expect(d.audit.map((a) => a.action)).toContain('review_confirm'); // la auditoría conserva todo
+    const nb = d.result!.lanes[1].bands[1];
+    s.saveDecision({ itemId: nb.itemId, action: 'discard', analyst: 'Ana', decidedAt: new Date().toISOString() });
+    expect(s.getAnalysis(analysis.id).decisions).toHaveLength(1);
+    expect(s.undoLastDecision(analysis.id, 'Ana').action).toBe('discard');
+  });
+});
+
+describe('correcciones de la auditoría: restauración segura y rutas válidas (A1, M10)', () => {
+  it('antes de restaurar guarda una copia del historial actual, que se puede volver a restaurar (A1)', async () => {
+    const s = openStore();
+    await newAnalysis(s, 'VIEJO-1');
+    const backup = await s.backupHistory(tmpDir('respaldo-'));
+    const newer = await newAnalysis(s, 'NUEVO-2'); // trabajo posterior al respaldo
+    s.saveResult(newer.analysis.id, makeResult());
+    const r = await s.restoreHistory(backup.path);
+    expect(r.previousBackup).toBeDefined();
+    expect(r.previousBackup!.startsWith(join(s.dataDir, 'respaldos'))).toBe(true);
+    expect(s.listAnalyses().map((a) => a.sampleCode)).toEqual(['VIEJO-1']); // lo nuevo ya no está...
+    const back = await s.restoreHistory(r.previousBackup!); // ...pero se puede recuperar
+    expect(s.listAnalyses().map((a) => a.sampleCode).sort()).toEqual(['NUEVO-2', 'VIEJO-1']);
+    expect(back.previousBackup).toBeDefined();
+    expect(s.getAnalysis(newer.analysis.id).result).toBeDefined();
+    expect(existsSync(s.getAnalysis(newer.analysis.id).image.localPath)).toBe(true);
+  });
+
+  it('un respaldo rechazado no crea la copia previa ni toca el historial', async () => {
+    const s = openStore();
+    await newAnalysis(s, 'A');
+    await expect(s.restoreHistory(tmpDir('vacio-'))).rejects.toBeInstanceOf(IncompatibleBackupError);
+    expect(existsSync(join(s.dataDir, 'respaldos', 'antes-de-restaurar'))).toBe(false);
+  });
+
+  it('toAbsolute rechaza rutas con .., absolutas o que salgan de imagenes/ (M10)', async () => {
+    const { toAbsolute } = await import('../src/main/m3/images');
+    const dir = tmpDir();
+    expect(toAbsolute(dir, 'imagenes/x/original.png').startsWith(join(dir, 'imagenes'))).toBe(true);
+    for (const bad of ['imagenes/../../Documents/tesis/original.tif', '../fuera/x.png', 'C:/Windows/x.png', '/etc/passwd', 'otra/x.png', 'imagenes/..' + String.fromCharCode(92) + 'x']) {
+      expect(() => toAbsolute(dir, bad), bad).toThrow(StorageError);
+    }
+  });
+
+  it('un respaldo con rutas de imagen manipuladas se rechaza y «Eliminar» no borra carpetas ajenas', async () => {
+    const s = openStore();
+    const { analysis } = await newAnalysis(s, 'M-1');
+    const backup = await s.backupHistory(tmpDir('respaldo-'));
+    // Manipula la base del respaldo y recalcula la huella para que el manifiesto siga "válido"
+    const Database = (await import('better-sqlite3')).default;
+    const db = new Database(join(backup.path, 'gelscope.db'));
+    db.prepare("UPDATE imagen SET ruta_local = 'imagenes/../../victima/original.tif'").run();
+    db.pragma('wal_checkpoint(TRUNCATE)');
+    db.close();
+    const { sha256File } = await import('../src/main/m3/images');
+    const manifest = JSON.parse(readFileSync(join(backup.path, 'manifest.json'), 'utf8'));
+    manifest.db.sha256 = await sha256File(join(backup.path, 'gelscope.db'));
+    writeFileSync(join(backup.path, 'manifest.json'), JSON.stringify(manifest));
+    await expect(s.restoreHistory(backup.path)).rejects.toBeInstanceOf(IncompatibleBackupError);
+    expect(s.getAnalysis(analysis.id).analysis.sampleCode).toBe('M-1'); // historial intacto
+
+    // Aunque la base ya tuviera una ruta mala, eliminar no sale de la carpeta administrada
+    const victim = join(tmpDir('victima-'), 'original.tif');
+    writeFileSync(victim, 'importante');
+    s.db.prepare('UPDATE imagen SET ruta_local = ?').run(`imagenes/../../${victim.split(/[/\\]/).slice(-2).join('/')}`);
+    await expect(s.deleteAnalysis(analysis.id)).rejects.toBeInstanceOf(StorageError);
+    expect(existsSync(victim)).toBe(true);
+  });
+
+  it('el manifiesto no puede apuntar a otro archivo que la base real', async () => {
+    const s = openStore();
+    await newAnalysis(s, 'A');
+    const backup = await s.backupHistory(tmpDir('respaldo-'));
+    const m = JSON.parse(readFileSync(join(backup.path, 'manifest.json'), 'utf8'));
+    writeFileSync(join(backup.path, 'manifest.json'), JSON.stringify({ ...m, db: { ...m.db, path: 'imagenes/otro.db' } }));
+    await expect(s.restoreHistory(backup.path)).rejects.toBeInstanceOf(IncompatibleBackupError);
+  });
+});

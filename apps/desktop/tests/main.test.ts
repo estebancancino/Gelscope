@@ -157,8 +157,15 @@ describe('manejadores del proceso principal', () => {
     const info = await handlers.importImage(src);
     const analysis = await handlers.createAnalysis(info, { sampleCode: 'G', analyst: 'Ana' });
     const jobId = '3f2a9c1e-5b7d-4e8a-9c21-7d4e5f6a8b91';
-    const { scale } = await handlers.submitJob(jobId, 'lanes', analysis.id);
+    const bigSpec = { ...SPEC, crop: { x: 2000, y: 200, width: 1600, height: 1000 }, noiseZone: { x: 100, y: 100, width: 200, height: 100 }, laneSeparatorsX: [2400, 3000] };
+    const { scale } = await handlers.submitJob(jobId, 'lanes', analysis.id, bigSpec);
     expect(scale).toBe(2);
+    // A3: el servidor recibe la especificación en coordenadas de la copia reducida (mitad)
+    expect(submitted[0].spec).toMatchObject({
+      crop: { x: 1000, y: 100, width: 800, height: 500 },
+      noiseZone: { x: 50, y: 50, width: 100, height: 50 },
+      laneSeparatorsX: [1200, 1500],
+    });
     expect(submitted[0].image).toMatchObject({ width: 2048, height: 1024 });
     expect(existsSync(submitted[0].image.localPath)).toBe(true);
     // la API responde en coordenadas de la copia reducida

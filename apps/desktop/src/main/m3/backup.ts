@@ -107,8 +107,14 @@ export async function restoreHistory(store: LocalStore, src: string): Promise<Re
   const missingFiles: string[] = [];
   const corruptFiles: string[] = [];
 
+  if (manifest.db.path !== 'gelscope.db') {
+    throw new IncompatibleBackupError('El manifiesto del respaldo no es válido.');
+  }
+  if (manifest.files.some((f) => !f.path.startsWith('imagenes/') || f.path.split('/').includes('..'))) {
+    throw new IncompatibleBackupError('El manifiesto del respaldo contiene rutas no válidas.');
+  }
   try {
-    const dbInfo = await describe(src, manifest.db.path);
+    const dbInfo = await describe(src, 'gelscope.db');  // el archivo que realmente se restaura
     if (dbInfo.sha256 !== manifest.db.sha256) {
       throw new IncompatibleBackupError('La base de datos del respaldo está dañada.');
     }
@@ -124,6 +130,7 @@ export async function restoreHistory(store: LocalStore, src: string): Promise<Re
     }
   }
 
+  let previousBackup: string | undefined;
   const staging = join(store.dataDir, '.restore');
   const oldDir = join(staging, 'anterior');
   await rm(staging, { recursive: true, force: true });
@@ -135,11 +142,24 @@ export async function restoreHistory(store: LocalStore, src: string): Promise<Re
     });
     // Valida y migra la copia antes de tocar nada.
     const probe = openDatabase(join(staging, 'gelscope.db'));
+    const probeRows = probe.prepare('SELECT ruta_local FROM imagen').all() as { ruta_local: string }[];
     const ok = probe.pragma('integrity_check', { simple: true }) === 'ok';
     const fkViolations = probe.pragma('foreign_key_check') as unknown[];
     probe.pragma('wal_checkpoint(TRUNCATE)');
     probe.close();
     if (!ok || fkViolations.length) throw new IncompatibleBackupError('La base de datos del respaldo está dañada.');
+    // Las rutas de imagen de la base restaurada deben quedar dentro de imagenes/ (M10)
+    for (const r of probeRows) {
+      try {
+        toAbsolute(store.dataDir, r.ruta_local);
+      } catch {
+        throw new IncompatibleBackupError('El respaldo contiene rutas de imagen no válidas.');
+      }
+    }
+
+    // A1: antes de reemplazar nada se guarda una copia del historial actual (queda en respaldos/)
+    const previous = await backupHistory(store, join(store.backupsDir, 'antes-de-restaurar'));
+    previousBackup = previous.path;
 
     // Intercambio: lo actual pasa a `anterior`, lo preparado pasa a ser lo vigente.
     store.close();
@@ -180,5 +200,6 @@ export async function restoreHistory(store: LocalStore, src: string): Promise<Re
     missingFiles,
     corruptFiles,
     brokenReferences,
+    ...(previousBackup ? { previousBackup } : {}),
   };
 }

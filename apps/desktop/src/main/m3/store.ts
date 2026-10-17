@@ -73,6 +73,17 @@ interface Row {
   [k: string]: unknown;
 }
 
+/**
+ * Filtro SQL: la decisión pertenece a un carril o banda del resultado vigente del análisis.
+ * Las decisiones de resultados reemplazados siguen en `auditoria`, pero no se listan ni se deshacen (M6).
+ */
+const ON_CURRENT_RESULT = `(
+  carril_id IN (SELECT c.id FROM carril c JOIN resultado r ON r.id = c.resultado_id
+                WHERE r.analisis_id = decision_revision.analisis_id AND r.vigente = 1)
+  OR banda_id IN (SELECT b.id FROM banda b JOIN carril c ON c.id = b.carril_id JOIN resultado r ON r.id = c.resultado_id
+                  WHERE r.analisis_id = decision_revision.analisis_id AND r.vigente = 1)
+)`;
+
 const json = (v: unknown): string | null => (v === undefined || v === null ? null : JSON.stringify(v));
 const parse = <T>(s: unknown): T | undefined =>
   typeof s === 'string' && s.length > 0 ? (JSON.parse(s) as T) : undefined;
@@ -629,7 +640,7 @@ export class LocalStore {
   undoLastDecision(analysisId: string, analyst: string): ReviewDecisionRecord {
     this.requireAnalysis(analysisId);
     const row = this.db
-      .prepare('SELECT * FROM decision_revision WHERE analisis_id = ? AND deshecha = 0 ORDER BY id DESC LIMIT 1')
+      .prepare(`SELECT * FROM decision_revision WHERE analisis_id = ? AND deshecha = 0 AND ${ON_CURRENT_RESULT} ORDER BY id DESC LIMIT 1`)
       .get(analysisId) as Row | undefined;
     if (!row) throw new NothingToUndoError();
     return this.tx('deshacer', () => {
@@ -690,7 +701,7 @@ export class LocalStore {
       ...(existsSync(previewPath) ? { previewPath } : {}),
     };
     const decisions = (
-      this.db.prepare('SELECT * FROM decision_revision WHERE analisis_id = ? ORDER BY id').all(id) as Row[]
+      this.db.prepare(`SELECT * FROM decision_revision WHERE analisis_id = ? AND ${ON_CURRENT_RESULT} ORDER BY id`).all(id) as Row[]
     ).map((r) => this.mapDecision(r));
     const result = this.readResult(id, decisions);
     const audit = (

@@ -37,6 +37,28 @@ def _to_gray(arr: np.ndarray) -> np.ndarray:
     return arr
 
 
+def probe_size(path: Path) -> tuple[int, int]:
+    """Lee solo las dimensiones (ancho, alto) sin decodificar los píxeles.
+
+    Lanza EngineError si la cabecera es ilegible. Sirve para rechazar imágenes enormes
+    (TIFF comprimidos de pocos KB) antes de gastar memoria.
+    """
+    try:
+        with open(path, "rb") as fh:
+            fmt = detect_format(fh.read(16))
+        if fmt == "tiff":
+            import tifffile
+            with tifffile.TiffFile(path) as tf:
+                page = tf.pages[0]
+                return int(page.imagewidth), int(page.imagelength)
+        if fmt in ("png", "jpeg"):
+            with Image.open(path) as im:
+                return int(im.size[0]), int(im.size[1])
+    except Exception as exc:  # noqa: BLE001
+        raise EngineError(f"No se pudo leer la cabecera de la imagen: {exc}") from exc
+    raise EngineError("Formato de imagen no reconocido")
+
+
 def load_gray(path: Path) -> GrayImage:
     """Lee la imagen y normaliza 8/16 bits a [0, 1]. Lanza EngineError si es ilegible."""
     try:
@@ -44,7 +66,7 @@ def load_gray(path: Path) -> GrayImage:
             fmt = detect_format(fh.read(16))
         if fmt == "tiff":
             import tifffile
-            raw = _to_gray(tifffile.imread(path))
+            raw = _to_gray(tifffile.imread(path, key=0))  # solo la primera página
         elif fmt in ("png", "jpeg"):
             with Image.open(path) as im:
                 raw = np.array(im if im.mode in ("I;16", "I", "F", "L") else im.convert("L"))

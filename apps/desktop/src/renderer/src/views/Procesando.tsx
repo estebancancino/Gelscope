@@ -8,30 +8,45 @@ export function Procesando() {
   const { orch, detail, setDetail, go, notify } = useApp();
   const analysisId = detail!.analysis.id;
   const [status, setStatus] = useState<JobStatus | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ message: string; terminal: boolean } | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const jobId = useRef<string | undefined>(undefined);
+  const submitted = useRef(false);
+  const finished = useRef(false);
   const abort = useRef<AbortController | null>(null);
   const started = useRef(false);
 
+  /**
+   * mode «nuevo»: trabajo nuevo (jobId nuevo). «reenviar»: el envío no llegó a confirmarse; se
+   * reintenta con el MISMO jobId (idempotente, RNF-DIS-02). «reanudar»: ya fue aceptado; solo se consulta.
+   */
   const run = useCallback(
-    async (resume: boolean) => {
+    async (mode: 'nuevo' | 'reenviar' | 'reanudar') => {
       setError(null);
+      if (mode === 'nuevo') {
+        jobId.current = undefined;
+        submitted.current = false;
+        setStatus(null);
+      }
       abort.current = new AbortController();
       try {
         const d = await orch.runFullAnalysis(analysisId, {
           jobId: jobId.current,
-          resume,
+          resume: mode === 'reanudar',
           signal: abort.current.signal,
           onJob: (id) => (jobId.current = id),
+          onSubmitted: () => (submitted.current = true),
           onProgress: setStatus,
         });
+        finished.current = true;
         setDetail(d);
         notify('ok', 'Análisis completado.');
         go('resultados');
       } catch (e) {
         if ((e as Error).name === 'AbortError') return; // la cancelación la gestiona cancel()
-        setError(userMessage(e));
+        const terminal = Boolean((e as { details?: { terminal?: boolean } }).details?.terminal);
+        if (terminal) finished.current = true; // el orquestador ya dejó el análisis como estaba
+        setError({ message: userMessage(e), terminal });
       }
     },
     [orch, analysisId, setDetail, go, notify],
@@ -40,15 +55,21 @@ export function Procesando() {
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    void run(false);
-    return () => abort.current?.abort();
-  }, [run]);
+    void run('nuevo');
+    return () => {
+      // Al salir de la vista (p. ej. a Historial) el trabajo se cancela: no queda vivo en el servidor
+      // ocupando la cola ni el análisis en «Procesando» (M1).
+      abort.current?.abort();
+      if (!finished.current && jobId.current) void orch.cancelAnalysis(analysisId, jobId.current);
+    };
+  }, [run, orch, analysisId]);
 
   async function cancel() {
     setCancelling(true);
     abort.current?.abort();
     try {
       if (jobId.current) await orch.cancelAnalysis(analysisId, jobId.current);
+      finished.current = true;
     } finally {
       go('especificar'); // RF-07: cancelar retorna a Especificar
     }
@@ -57,7 +78,6 @@ export function Procesando() {
   const current = status?.stage ? STAGES.findIndex((s) => s.id === status.stage) : -1;
   const pct = Math.round((status?.progress ?? 0) * 100);
   const queued = status?.state === 'queued';
-  const networkIssue = error !== null && jobId.current !== undefined;
 
   return (
     <section className="view narrow" aria-labelledby="t-proc">
@@ -88,11 +108,22 @@ export function Procesando() {
       </ol>
       {error && (
         <div className="alert alert-error" role="alert">
-          <strong>El análisis se interrumpió.</strong> {error}
-          {networkIssue && <p>Su análisis local se conserva. Al reintentar se retoma el mismo trabajo, sin duplicarlo.</p>}
+          <strong>El análisis se interrumpió.</strong> {error.message}
+          {!error.terminal && (
+            <p>
+              Su análisis local se conserva.{' '}
+              {submitted.current
+                ? 'Al reintentar se retoma el mismo trabajo, sin duplicarlo.'
+                : 'Al reintentar se vuelve a enviar con el mismo identificador, sin duplicarlo.'}
+            </p>
+          )}
           <div className="row">
-            {networkIssue && (
-              <button className="primary" onClick={() => void run(true)}>
+            {error.terminal ? (
+              <button className="primary" onClick={() => void run('nuevo')}>
+                Analizar de nuevo
+              </button>
+            ) : (
+              <button className="primary" onClick={() => void run(submitted.current ? 'reanudar' : 'reenviar')}>
                 Reintentar
               </button>
             )}

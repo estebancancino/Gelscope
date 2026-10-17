@@ -254,3 +254,67 @@ def test_logs_no_incluyen_la_imagen(client):
     wait_state(client, job_id, {"completed"})
     log = (client.settings.logs_dir / "gelscope-api.log").read_text(encoding="utf-8")
     assert job_id in log and "gel.png" not in log
+
+
+# --- Correcciones de la auditoría (A2, M4, UUID) -------------------------------------------
+
+def _tiff_zlib(width, height):
+    import io
+
+    import numpy as np
+    import tifffile
+    buf = io.BytesIO()
+    tifffile.imwrite(buf, np.zeros((height, width), np.uint16), compression="zlib")
+    return buf.getvalue()
+
+
+def test_tiff_comprimido_enorme_se_rechaza_sin_decodificarlo(make_client):
+    """Un TIFF de pocos KB con 14000×14000 px no debe llegar a decodificarse (agotaba la RAM)."""
+    c = make_client(max_image_pixels=50_000_000)
+    data = _tiff_zlib(14000, 14000)
+    assert len(data) < 1_000_000
+    job_id, req = form(data, fmt="tiff")
+    req["data"]["metadata"] = req["data"]["metadata"].replace('"width": 100', '"width": 14000') \
+        .replace('"height": 80', '"height": 14000')
+    r = c.post("/v1/jobs", **req)
+    assert r.status_code == 413 and r.json()["code"] == "image_too_large"
+    assert tmp_files(c) == []
+    assert c.get(f"/v1/jobs/{job_id}").status_code == 404
+
+
+def test_imagen_corrupta_con_firma_valida_da_415(client):
+    _, r = post(client, b"\x89PNG\r\n\x1a\n" + b"basura" * 50)
+    assert r.status_code == 415 and r.json()["code"] == "unsupported_media"
+    assert tmp_files(client) == []
+
+
+def test_dimensiones_declaradas_deben_coincidir(client):
+    job_id, req = form(png_bytes(width=60, height=40))  # metadata dice 100×80
+    r = client.post("/v1/jobs", **req)
+    assert r.status_code == 415 and "no coinciden" in r.json()["detail"]
+    assert tmp_files(client) == []
+
+
+def test_tiff_se_acepta_y_se_procesa(client):
+    data = _tiff_zlib(100, 80)
+    job_id, req = form(data, fmt="tiff")
+    r = client.post("/v1/jobs", **req)
+    assert r.status_code == 202
+    wait_state(client, job_id, {"completed"})
+
+
+def test_jobid_se_normaliza_a_forma_canonica(client):
+    data = png_bytes()
+    job_id, first = post(client, data)
+    assert first.status_code == 202
+    for variant in (job_id.upper(), "{" + job_id + "}", job_id.replace("-", "")):
+        _, again = post(client, data, job_id=variant)
+        assert again.status_code == 200 and again.json()["jobId"] == job_id
+    assert client.get(f"/v1/jobs/{job_id.upper()}").json()["jobId"] == job_id
+    assert len(list(client.settings.tmp_dir.iterdir())) <= 1  # una sola carpeta
+
+
+def test_jobid_mal_formado_en_get_y_delete_da_404(client):
+    for bad in ("no-es-uuid", "urn:uuid:3f2a9c1e-5b7d-4e8a-9c21-7d4e5f6a8b90"):
+        assert client.get(f"/v1/jobs/{bad}").status_code == 404
+        assert client.delete(f"/v1/jobs/{bad}").status_code == 404

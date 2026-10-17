@@ -91,3 +91,15 @@ Registro de decisiones razonables tomadas ante dudas o contradicciones que no bl
 | D-48 | Caddy | `max_size 51MiB` (50 MiB de imagen + metadatos), TLS ≥ 1.2, solo se enruta `/v1/*`. **Sin probar en una VPS real** (no hay Caddy ni systemd en el entorno de desarrollo). |
 | D-49 | Autenticación | Se mantiene sin autenticación (D-02); `DEPLOY.md` recomienda restringir por IP en el cortafuegos. |
 | D-50 | Empaquetado | `npm run dist` (en `apps/desktop`) genera `release/Gelscope-Setup-<versión>.exe` (NSIS, x64, no «un clic», elegible el directorio). Electron fijado en versión exacta (lo exige electron-builder). Sin ícono propio ni firma de código (se usa el ícono de Electron). La app empaquetada (`win-unpacked`) pasa la prueba E2E (`GELSCOPE_EXE`). Instalar y ejecutar el instalador en Windows 10 y 11 limpios queda pendiente. |
+
+## Correcciones de la auditoría independiente
+
+| # | Tema | Decisión |
+|---|------|----------|
+| D-51 | Tope de píxeles y 413 (a validar) | `MAX_IMAGE_PIXELS` (por defecto 100 000 000). La API lee solo la cabecera (TIFF/PNG/JPEG) y responde `413 image_too_large` si lo supera. `openapi.yaml` solo define 413 para «tamaño máximo»: se usa el mismo código para píxeles. |
+| D-52 | 415 por imagen ilegible o dimensiones distintas (a validar) | Si la cabecera no se puede leer, o `metadata.width/height` no coinciden con la imagen, la API responde `415 unsupported_media` y no encola el trabajo (antes: 202 y luego `failed`). |
+| D-53 | `jobId` canónico | Se normaliza con `str(UUID(x))` (mayúsculas, llaves y guiones). GET/DELETE con un id mal formado responden 404 `job_not_found` (antes 422), coherente con el OpenAPI. |
+| D-54 | Restauración | Antes de reemplazar el historial se guarda una copia en `respaldos/antes-de-restaurar/`. El manifiesto debe apuntar a `gelscope.db` y a rutas bajo `imagenes/`; las rutas de imagen de la base restaurada se validan. `RestoreReport.previousBackup` (campo aditivo). |
+| D-55 | Salir de «Procesando» | Cancela el trabajo en el servidor y restaura el estado del análisis. El `jobId` se genera antes de enviar y un envío fallido se reintenta con el mismo id; un fallo o expiración del servidor exige un id nuevo («Analizar de nuevo»). |
+| D-56 | Pesos escritos a mano | Coma pegada a dígitos = decimal; separadores: espacio, «;» o «, ». Los pesos del marcador deben ir de mayor a menor. |
+| D-57 | Decisiones de revisión | `getAnalysis`, «Deshacer» y el PDF consideran solo las del resultado vigente; la auditoría las conserva todas. |

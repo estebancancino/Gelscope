@@ -68,9 +68,17 @@ export function withSeparators(spec: Spec, seps: number[], width: number, height
 
 export function parseWeights(text: string): number[] {
   return text
-    .split(/[\s,;]+/)
-    .map((t) => Number(t.replace(',', '.')))
-    .filter((n) => Number.isFinite(n) && n > 0);
+    .split(/;|,\s+|\s+/)
+    .map(parseNumber)
+    .filter((n): n is number => n !== null);
+}
+
+/** Número escrito por una persona: acepta coma o punto decimal. null si no es un número mayor que cero. */
+export function parseNumber(text: string): number | null {
+  const t = text.trim().replace(',', '.');
+  if (!/^\d+(\.\d+)?$/.test(t)) return null;
+  const n = Number(t);
+  return n > 0 && Number.isFinite(n) ? n : null;
 }
 
 export const formatWeights = (w: number[]): string => w.join(', ');
@@ -86,6 +94,7 @@ export function specProblems(spec: Spec, width: number, height: number): string[
   if ((spec.rotationDeg ?? 0) < -45 || (spec.rotationDeg ?? 0) > 45) out.push('La rotación debe estar entre -45° y 45°.');
   const m: Marker | undefined = spec.marker;
   if (m && m.weights.length < 2) out.push('El marcador necesita al menos dos pesos.');
+  if (m && m.weights.some((w, i) => i > 0 && w >= m.weights[i - 1])) out.push('Los pesos del marcador deben ir de mayor a menor.');
   return out;
 }
 
