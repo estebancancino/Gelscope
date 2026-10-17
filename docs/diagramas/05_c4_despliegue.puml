@@ -1,0 +1,40 @@
+@startuml c4_4_despliegue
+!include <C4/C4_Deployment>
+LAYOUT_LEFT_RIGHT()
+title Gelscope - Diagrama C4 de despliegue (producción)
+
+Deployment_Node(pc, "Computador del laboratorio", "Windows 10/11, 64 bits") {
+  Deployment_Node(inst, "Gelscope instalado", "Aplicación Electron") {
+    Container(app, "Aplicación de escritorio", "Electron", "Interfaz y lógica local del análisis.")
+  }
+  Deployment_Node(appdata, "Carpeta de la aplicación", "%APPDATA%\\Gelscope") {
+    ContainerDb(db, "Base de datos local", "SQLite", "Archivo gelscope.db")
+    ContainerDb(fs, "Archivos locales", "Sistema de archivos", "imagenes/, exportaciones/, respaldos/ y logs/")
+  }
+}
+
+Deployment_Node(vps, "VPS", "Linux") {
+  Deployment_Node(proxy, "Caddy", "Proxy inverso (infraestructura)", "Certificado HTTPS automático, TLS 1.3 (admite 1.2) y límite de tamaño de carga. Reenvía a la API en localhost.")
+  Deployment_Node(svc, "Servicio gelscope-api", "Proceso uvicorn") {
+    Container(api, "API de análisis", "Python + FastAPI", "Endpoints REST, ejecutor de trabajos y motor de inferencia.")
+  }
+  Deployment_Node(opt, "Carpeta de la aplicación", "/opt/gelscope") {
+    ContainerDb(jobsdb, "Registro de trabajos", "SQLite", "Archivo jobs.db")
+    ContainerDb(tmp, "Almacenamiento temporal", "Sistema de archivos", "tmp/, purgado en máx. 1 h")
+    ContainerDb(logs, "Logs de la API", "Archivos de texto", "logs/")
+    Container(cli, "Herramienta de administración", "CLI en Python", "Se ejecuta por SSH.")
+  }
+}
+
+Rel(app, db, "SQL")
+Rel(app, fs, "E/S de archivos")
+Rel(app, proxy, "HTTPS", "puerto 443")
+Rel(proxy, api, "HTTP", "localhost")
+Rel(api, jobsdb, "SQL")
+Rel(api, tmp, "E/S de archivos")
+Rel(api, logs, "Escribe")
+Rel(cli, jobsdb, "SQL")
+Rel(cli, logs, "Lee")
+
+SHOW_LEGEND()
+@enduml

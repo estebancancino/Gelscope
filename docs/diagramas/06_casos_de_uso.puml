@@ -1,0 +1,73 @@
+@startuml casos_de_uso
+left to right direction
+skinparam packageStyle rectangle
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam usecase {
+  BackgroundColor #EAF2FB
+  BorderColor #2F6DB5
+  ArrowColor #444444
+}
+skinparam actorBorderColor #2F6DB5
+title Gelscope - Diagrama de casos de uso (MVP)
+
+actor "Analista de\nlaboratorio" as AN
+actor "Administrador\ntécnico" as AD
+actor "Temporizador" as T <<sistema>>
+
+rectangle "Gelscope" {
+  usecase "UC-01 Importar imagen\n(RF-01)" as UC01
+  usecase "Validar archivo\n(RF-02)" as V
+  usecase "Crear copia local\n(RF-03)" as CL
+  usecase "UC-02 Registrar datos\nde la muestra (RF-04)" as UC02
+  usecase "Sugerir analistas\n(RF-05)" as SA
+  usecase "UC-03 Especificar carriles\ny zona de ruido (RF-09, RF-10)" as UC03
+  usecase "Redetectar carriles\n(RF-11)" as RD
+  usecase "Invalidar resultados\nobsoletos (RF-17)" as INV
+  usecase "UC-04 Ejecutar análisis\n(RF-06, RF-08, RF-12 a RF-15)" as UC04
+  usecase "Mostrar progreso\n(RF-07)" as PR
+  usecase "Cancelar análisis\n(RF-07)" as CA
+  usecase "Eliminar copia temporal\n(RF-27)" as ECT
+  usecase "UC-05 Revisar resultados\ncuestionables (RF-16)" as UC05
+  usecase "Deshacer última\ndecisión (RF-16)" as DH
+  usecase "UC-06 Exportar análisis\n(RF-24)" as UC06
+  usecase "Exportar PDF\n(RF-21)" as PDF
+  usecase "Exportar CSV\n(RF-22)" as CSV
+  usecase "Exportar PNG\n(RF-23)" as PNG
+  usecase "UC-07 Consultar historial\n(RF-19)" as UC07
+  usecase "Reabrir análisis\n(RF-20)" as RA
+  usecase "Eliminar análisis\nlocal (SRS 3.4)" as EA
+  usecase "UC-08 Configurar valores\npredeterminados (RF-25)" as UC08
+  usecase "UC-09 Respaldar\nhistorial (RF-26)" as UC09
+  usecase "UC-10 Restaurar\nhistorial (RF-26)" as UC10
+  usecase "UC-11 Verificar conexión\ncon la VPS" as UC11
+}
+
+AN --> UC01
+AN --> UC02
+AN --> UC03
+AN --> UC04
+AN --> UC05
+AN --> UC06
+AN --> UC07
+AD --> UC08
+AD --> UC09
+AD --> UC10
+AD --> UC11
+ECT <-- T
+
+UC01 ..> V : <<include>>
+UC01 ..> CL : <<include>>
+UC02 <.. SA : <<extend>>
+UC03 <.. RD : <<extend>>
+UC03 <.. INV : <<extend>>\n[hay resultados previos]
+UC04 ..> PR : <<include>>
+UC04 <.. CA : <<extend>>
+UC04 ..> ECT : <<include>>
+UC05 <.. DH : <<extend>>
+UC06 <|-- PDF
+UC06 <|-- CSV
+UC06 <|-- PNG
+UC07 <.. RA : <<extend>>
+UC07 <.. EA : <<extend>>
+@enduml

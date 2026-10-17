@@ -1,0 +1,19 @@
+@startuml c4_1_contexto
+!include <C4/C4_Context>
+LAYOUT_TOP_DOWN()
+title Gelscope - Diagrama C4 Nivel 1: Contexto del sistema
+
+Person(analista, "Analista de laboratorio", "Investigador del Laboratorio de Geomicrobiología UFRO. Importa imágenes de geles, revisa y corrige resultados y exporta informes.")
+Person(admin, "Administrador técnico", "Soporte informático. Configura la aplicación, administra la VPS y gestiona respaldos locales.")
+
+System(gelscope, "Gelscope", "Sistema de análisis de imágenes de geles de electroforesis: detecta carriles y bandas, determina presencia/ausencia y estima peso molecular, con revisión humana.")
+
+System_Ext(camara, "Software de captura de la cámara", "Software propietario del fabricante. Guarda las fotos del transiluminador en una carpeta local (TIFF, PNG o JPEG).")
+
+Rel(analista, gelscope, "Importa imágenes, especifica carriles, revisa resultados y exporta PDF, CSV y PNG")
+Rel(admin, gelscope, "Configura la app, respalda y restaura historial en disco local; administra la VPS directamente")
+Rel(gelscope, camara, "Lee imágenes ya guardadas (relación indirecta vía archivos)", "TIFF / PNG / JPEG")
+Rel(analista, camara, "Captura la foto del gel")
+
+SHOW_LEGEND()
+@enduml

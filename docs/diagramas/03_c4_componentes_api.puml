@@ -1,0 +1,40 @@
+@startuml c4_3a_componentes_api
+!include <C4/C4_Component>
+LAYOUT_TOP_DOWN()
+title Gelscope - Diagrama C4 Nivel 3: Componentes de la API de análisis
+
+Container(app, "Aplicación de escritorio", "Electron", "Envía trabajos y consulta su estado.")
+ContainerDb(jobsdb, "Registro de trabajos", "SQLite", "Cola persistente de trabajos.")
+ContainerDb(tmp, "Almacenamiento temporal", "Sistema de archivos", "Imágenes y artefactos de cada trabajo.")
+ContainerDb(logs, "Logs de la API", "Archivos de texto", "Carpeta logs/ de la aplicación.")
+
+Container_Boundary(api, "API de análisis") {
+  Component(ctrlHealth, "Router de salud", "FastAPI router", "GET /health: versión de API y modelo, formatos, límites y largo de la cola.")
+  Component(ctrlJobs, "Router de trabajos", "FastAPI router", "POST /jobs, GET /jobs/{id}, GET /jobs/{id}/result y DELETE /jobs/{id}. Errores en problem+json.")
+  Component(validador, "Validador de solicitudes", "Pydantic", "Valida formato de imagen, metadatos y especificación (obligatoria si task = full).")
+  Component(cola, "Repositorio de trabajos", "Python + SQLite", "Crea trabajos de forma idempotente por jobId y mantiene su estado, etapa, progreso y expiración.")
+  Component(runner, "Ejecutor de trabajos", "Tarea en segundo plano", "Procesa un trabajo a la vez, en orden de llegada, sin bloquear la API. Al iniciar retoma los pendientes.")
+  Component(motor, "Motor de inferencia", "Python + modelo de segmentación", "Preprocesa la imagen, detecta y clasifica carriles, detecta bandas, estima el peso molecular y marca los resultados cuestionables (RF-08 a RF-15).")
+  Component(gestorTmp, "Gestor de temporales", "Python", "Guarda la imagen del trabajo y la elimina con sus artefactos al terminar, cancelar o expirar (RF-27, RNF-SEG-02).")
+  Component(logger, "Registro de errores", "logging de Python", "Registra fecha, módulo y jobId, sin incluir la imagen (RNF-MAN-02).")
+}
+
+Lay_R(ctrlHealth, ctrlJobs)
+Lay_R(ctrlJobs, validador)
+
+Rel(app, ctrlJobs, "Solicitudes de trabajo", "HTTPS / JSON")
+Rel(app, ctrlHealth, "Verifica conexión", "HTTPS / JSON")
+Rel_R(ctrlJobs, validador, "Valida carga y especificación")
+Rel(ctrlJobs, cola, "Encola, consulta y cancela")
+Rel(ctrlJobs, gestorTmp, "Guarda imagen / purga al cancelar")
+Rel(ctrlHealth, cola, "Largo de la cola")
+Rel(runner, cola, "Toma el siguiente trabajo y actualiza estado")
+Rel(runner, motor, "Ejecuta el análisis por etapas")
+Rel(runner, logger, "Informa errores")
+Rel(motor, gestorTmp, "Lee imagen y escribe artefactos")
+Rel(cola, jobsdb, "Lee y escribe", "SQL")
+Rel(gestorTmp, tmp, "Escribe y borra archivos")
+Rel(logger, logs, "Escribe")
+
+SHOW_LEGEND()
+@enduml
