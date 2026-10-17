@@ -11,3 +11,4 @@ tmp/
 logs/
 *.pt
 *.pth
+.idea/

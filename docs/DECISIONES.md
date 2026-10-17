@@ -31,3 +31,13 @@ Registro de decisiones razonables tomadas ante dudas o contradicciones que no bl
 5. RNF-REN-01 habla de 25 MB/60 s y el prompt fija 50 MiB (D-13).
 6. Pendientes del contrato sin resolver: bp vs kDa (D-04), cajas vs máscaras (se usan cajas), validación del reparto.
 7. Plantilla final del PDF y periodicidad del respaldo siguen abiertas (DP-04/DP-05 del SRS); se usa una plantilla propia y respaldo manual.
+
+## Fase 1 (API)
+
+| # | Tema | Decisión |
+|---|------|----------|
+| D-16 | SHA-256 distinto o formato declarado distinto del real | `415 unsupported_media` (el OpenAPI no define otro código para una imagen que no corresponde a sus metadatos). |
+| D-17 | Resultado en la VPS | `jobs.db` guarda solo metadatos; el resultado vive en `tmp/<jobId>/result.json` hasta `DELETE` o expiración. La imagen se borra al terminar el ciclo (completado, fallido o cancelado). |
+| D-18 | `DELETE` de un trabajo completado | Conserva `state=completed`, borra los datos; `GET result` posterior devuelve `410`. |
+| D-19 | Arranque del servidor | `uvicorn gelscope_api.main:create_app --factory` (sin objeto `app` global, para no crear carpetas al importar). Se agrega `MAX_PENDING_JOBS` (50): cola llena → `503`. |
+| D-20 | Firma del motor | `Engine.analyze(image: Path, ...)` recibe la ruta del archivo, no los bytes, para poder leer por mosaicos. |

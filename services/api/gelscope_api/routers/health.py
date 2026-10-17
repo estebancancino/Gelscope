@@ -1,0 +1,26 @@
+"""GET /v1/health (RNF-DIS-02)."""
+from __future__ import annotations
+
+from fastapi import APIRouter, Request
+
+from ..errors import ServiceUnavailable
+
+router = APIRouter()
+
+
+@router.get("/health")
+def check_health(request: Request) -> dict:
+    st = request.app.state
+    engine = st.engine
+    if engine is None or not engine.loaded:
+        raise ServiceUnavailable("El modelo no está cargado", retry_after=30)
+    pending, running = st.repo.counts()
+    return {
+        "status": "ok",
+        "apiVersion": st.settings.api_version,
+        "model": {"name": engine.name, "version": engine.version, "loaded": engine.loaded},
+        "acceptedFormats": ["image/tiff", "image/png", "image/jpeg"],
+        "limits": {"maxImageBytes": st.settings.max_image_bytes,
+                   "jobTtlSeconds": st.settings.job_ttl_seconds},
+        "queue": {"pending": pending, "running": running},
+    }

@@ -1,0 +1,111 @@
+"""Ejecutor de trabajos: uno a la vez, en orden de llegada (RF-07, RF-27)."""
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import logging
+from collections.abc import Callable
+from uuid import UUID
+
+from .engine.base import Engine, EngineError, JobCancelled
+from .errors import ModelError
+from .jobs_repo import Job, JobsRepo
+from .schemas import Spec
+from .temp_store import TempStore, purge_expired
+
+log = logging.getLogger("gelscope.runner")
+
+
+def _extra(job_id: str) -> dict:
+    return {"job_id": job_id}
+
+
+class JobRunner:
+    def __init__(self, repo: JobsRepo, store: TempStore, engine: Engine,
+                 clock: Callable[[], float], purge_interval: float):
+        self.repo, self.store, self.engine = repo, store, engine
+        self.clock, self.purge_interval = clock, purge_interval
+        self._wake: asyncio.Event | None = None
+        self._tasks: list[asyncio.Task] = []
+
+    # --- ciclo de vida -------------------------------------------------
+    def recover(self) -> None:
+        """Al iniciar: los running pasan a failed y se borran sus temporales (reanudación)."""
+        err = ModelError("El servicio se reinició durante el análisis").problem()
+        err.update(status=503, code="service_unavailable", title="Servicio reiniciado")
+        for job_id in self.repo.fail_running(err):
+            self.store.delete_job(job_id)
+            log.warning("trabajo en ejecución marcado como failed tras reinicio",
+                        extra=_extra(job_id))
+        purge_expired(self.repo, self.store, self.clock())
+
+    def start(self) -> None:
+        self.recover()
+        self._wake = asyncio.Event()
+        self._tasks = [asyncio.create_task(self._loop()), asyncio.create_task(self._purge_loop())]
+        self._wake.set()  # retoma los trabajos queued
+
+    async def stop(self) -> None:
+        for t in self._tasks:
+            t.cancel()
+        for t in self._tasks:
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await t
+        self._tasks = []
+
+    def wake(self) -> None:
+        if self._wake is not None:
+            self._wake.set()
+
+    # --- bucles ----------------------------------------------------------
+    async def _loop(self) -> None:
+        assert self._wake is not None
+        while True:
+            job = self.repo.claim_next()
+            if job is None:
+                self._wake.clear()
+                with contextlib.suppress(TimeoutError):
+                    await asyncio.wait_for(self._wake.wait(), timeout=1.0)
+                continue
+            await asyncio.to_thread(self.run_job, job)
+
+    async def _purge_loop(self) -> None:
+        while True:
+            await asyncio.sleep(self.purge_interval)
+            try:
+                n = await asyncio.to_thread(purge_expired, self.repo, self.store, self.clock())
+                if n:
+                    log.info("purga periódica: %d trabajos expirados", n)
+            except Exception:  # noqa: BLE001
+                log.exception("fallo en la purga periódica")
+
+    # --- ejecución (hilo) ------------------------------------------------
+    def run_job(self, job: Job) -> None:
+        """runJob: ejecuta las etapas y actualiza stage/progress."""
+        jid = job.job_id
+        log.info("inicio task=%s", job.task, extra=_extra(jid))
+        try:
+            spec = Spec.model_validate_json(job.spec_json) if job.spec_json else None
+            result = self.engine.analyze(
+                self.store.image_path(jid), spec, job.task,
+                lambda stage, p: self.repo.set_progress(jid, stage, p),
+                lambda: self.repo.is_cancel_requested(jid),
+            )
+            result = result.model_copy(update={"jobId": UUID(jid), "task": job.task})
+            if self.repo.is_cancel_requested(jid):
+                raise JobCancelled
+            self.store.write_result(jid, result.model_dump_json())
+            self.store.delete_image(jid)  # la imagen no sobrevive al ciclo (RF-27)
+            self.repo.finish(jid, "completed")
+            log.info("completado", extra=_extra(jid))
+        except JobCancelled:
+            self.repo.finish(jid, "cancelled")
+            log.info("cancelado", extra=_extra(jid))
+        except Exception as exc:  # noqa: BLE001
+            log.exception("fallo del motor", extra=_extra(jid))
+            detail = str(exc) if isinstance(exc, EngineError) else "Error interno del motor"
+            self.repo.finish(jid, "failed", ModelError(detail, jid).problem())
+        finally:
+            current = self.repo.get(jid)
+            if current is None or current.state != "completed":
+                self.store.delete_job(jid)
