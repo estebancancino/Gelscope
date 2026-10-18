@@ -105,3 +105,15 @@ def test_api_con_classic_engine_de_punta_a_punta(make_client, gel_png):
     assert body["lanes"][1]["bands"][0]["molecularWeight"]["unit"] == "bp"
     c.delete(f"/v1/jobs/{job}")
     assert not list(c.settings.tmp_dir.iterdir())
+
+
+def test_extract_state_dict_acepta_checkpoints_de_gelgenie_y_otros_formatos():
+    """Los checkpoints de GelGenie guardan {'network', 'optimizer', 'scheduler', 'epoch'}."""
+    from gelscope_api.engine.unet import extract_state_dict
+    weights = {"encoder.conv1.weight": 1}
+    assert extract_state_dict({"network": weights, "optimizer": {}, "epoch": 579}) is weights
+    assert extract_state_dict({"model_state_dict": weights}) is weights
+    assert extract_state_dict({"state_dict": weights}) is weights
+    assert extract_state_dict(weights) is weights
+    with pytest.raises(ValueError):
+        extract_state_dict(object())

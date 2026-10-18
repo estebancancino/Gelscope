@@ -25,14 +25,28 @@ MIN_AREA = 20
 MASK_THRESHOLD = 0.5
 
 
+def extract_state_dict(state: object) -> dict:
+    """state_dict de la red a partir de un archivo de pesos.
+
+    Los checkpoints de GelGenie guardan `{"network", "optimizer", "scheduler", "epoch"}`; otros
+    formatos usan `model_state_dict`/`state_dict` o el state_dict directo.
+    """
+    if isinstance(state, dict):
+        for key in ("network", "model_state_dict", "state_dict"):
+            if isinstance(state.get(key), dict):
+                return state[key]
+        return state
+    raise ValueError("El archivo de pesos no contiene un state_dict")
+
+
 def load_torch_predictor(model_path: Path) -> Predictor:
     """Carga la U-Net ResNet-18 y devuelve una función mosaico -> probabilidad de banda."""
     import segmentation_models_pytorch as smp
     import torch
 
     model = smp.Unet("resnet18", encoder_weights=None, in_channels=1, classes=2)
-    state = torch.load(model_path, map_location="cpu", weights_only=True)
-    model.load_state_dict(state.get("state_dict", state) if isinstance(state, dict) else state)
+    state = torch.load(model_path, map_location="cpu", weights_only=False)  # confía en el archivo local
+    model.load_state_dict(extract_state_dict(state))
     model.eval()
     torch.set_num_threads(max(1, torch.get_num_threads()))
 
