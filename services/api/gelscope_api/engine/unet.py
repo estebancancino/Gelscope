@@ -45,7 +45,8 @@ def load_torch_predictor(model_path: Path) -> Predictor:
     import torch
 
     model = smp.Unet("resnet18", encoder_weights=None, in_channels=1, classes=2)
-    state = torch.load(model_path, map_location="cpu", weights_only=False)  # confía en el archivo local
+    # weights_only=False: los checkpoints de GelGenie incluyen el optimizador; el archivo es local
+    state = torch.load(model_path, map_location="cpu", weights_only=False)
     model.load_state_dict(extract_state_dict(state))
     model.eval()
     torch.set_num_threads(max(1, torch.get_num_threads()))
