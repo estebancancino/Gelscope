@@ -10,9 +10,9 @@ from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
-from scipy import ndimage
 
 from ..schemas import AnalysisResult, ModelInfo, Spec
+from . import lanes as lanes_mod
 from .base import Engine, EngineError, JobCancelled
 from .classic import prepare
 from .common import RawBand, RawLane, assemble
@@ -21,7 +21,6 @@ from .quality import check_image_quality
 from .tiling import predict_tiled
 
 Predictor = Callable[[np.ndarray], np.ndarray]
-MIN_AREA = 20
 MASK_THRESHOLD = 0.5
 
 
@@ -62,52 +61,47 @@ def load_torch_predictor(model_path: Path) -> Predictor:
     return predict
 
 
-def raw_lanes_from_mask(prob: np.ndarray, spec: Spec | None, ox: int, oy: int
-                        ) -> list[RawLane]:
-    """Obtiene carriles y bandas de la máscara: componentes conexos agrupados por columna."""
-    h, w = prob.shape
-    labels, n = ndimage.label(prob >= MASK_THRESHOLD)
-    comps = []
-    for i, sl in enumerate(ndimage.find_objects(labels), 1):
-        if sl is None:
-            continue
-        area = int((labels[sl] == i).sum())
-        if area < MIN_AREA:
-            continue
-        ys, xs = sl
-        conf = float(prob[sl][labels[sl] == i].mean())
-        comps.append((xs.start, xs.stop, ys.start, ys.stop, conf))
-    if not comps and not (spec and spec.laneSeparatorsX):
-        raise EngineError("El modelo no detectó bandas ni carriles")
+def raw_lanes_from_mask(prob: np.ndarray, spec: Spec | None, ox: int, oy: int,
+                        gray: np.ndarray | None = None) -> list[RawLane]:
+    """Carriles y bandas a partir de la máscara de bandas (RF-08, RF-12, RF-13).
 
-    if spec is not None and spec.laneSeparatorsX:
-        seps = sorted(s - ox for s in spec.laneSeparatorsX if 0 < s - ox < w)
-        edges = [0, *seps, w]
-        spans = list(zip(edges, edges[1:], strict=False))
-        groups = [[c for c in comps if a <= (c[0] + c[1]) / 2 < b] for a, b in spans]
+    Con `spec.laneSeparatorsX` se respetan los separadores del analista. Si no, los carriles se
+    infieren con una rejilla regular (ver `lanes.py`): las bandas se agrupan por solapamiento
+    horizontal, se estima el paso entre carriles y la rejilla se extiende hasta los bordes del gel,
+    de modo que los carriles vacíos también existen. `gray` (imagen preparada) permite recuperar el
+    ancho real de bandas que la U-Net solo marcó en el borde.
+    """
+    h, w = prob.shape
+    comps = lanes_mod.components_from_mask(prob, MASK_THRESHOLD)
+    has_seps = bool(spec and spec.laneSeparatorsX)
+    if not comps and not has_seps:
+        raise EngineError("El modelo no detectó bandas ni carriles")
+    if gray is not None:
+        comps = lanes_mod.grow_components(comps, gray)
+
+    if has_seps:
+        seps = sorted(s - ox for s in spec.laneSeparatorsX if 0 < s - ox < w)  # type: ignore[union-attr]
+        edges = [0.0, *map(float, seps), float(w)]
+        by_lane: list[list[lanes_mod.Component]] = [
+            [c for c in comps if a <= c.cx < b] for a, b in zip(edges, edges[1:], strict=False)]
     else:
-        comps.sort(key=lambda c: c[0] + c[1])
-        med_w = float(np.median([c[1] - c[0] for c in comps]))
-        groups: list[list] = []
-        for c in comps:
-            cx = (c[0] + c[1]) / 2
-            if groups and cx - np.mean([(g[0] + g[1]) / 2 for g in groups[-1]]) <= 0.6 * med_w:
-                groups[-1].append(c)
-            else:
-                groups.append([c])
-        centers = [np.mean([(c[0] + c[1]) / 2 for c in g]) for g in groups]
-        mids = [(a + b) / 2 for a, b in zip(centers, centers[1:], strict=False)]
-        pitch = float(np.median(np.diff(centers))) if len(centers) > 1 else w / 2
-        edges = [max(0.0, centers[0] - pitch / 2), *mids, min(float(w), centers[-1] + pitch / 2)]
-        spans = list(zip(edges, edges[1:], strict=False))
+        grid = lanes_mod.build_grid(comps, gray if gray is not None else prob, w,
+                                    wells_gray=gray)
+        if grid is None:
+            raise EngineError("No se pudieron inferir los carriles")
+        edges = [max(0.0, grid.edges[0]), *grid.edges[1:-1], min(float(w), grid.edges[-1])]
+        by_lane = lanes_mod.assign_to_grid(comps, grid)
+    by_lane = [lanes_mod.merge_split_bands(x) for x in by_lane]
+    by_lane = lanes_mod.drop_well_row(by_lane)
 
     lanes = []
-    for i, ((a, b), g) in enumerate(zip(spans, groups, strict=True), 1):
+    spans = list(zip(edges, edges[1:], strict=False))
+    for i, ((a, b), g) in enumerate(zip(spans, by_lane, strict=True), 1):
         lane = RawLane(index=i, x0=int(a) + ox, x1=int(b) + ox, y0=oy, y1=oy + h,
-                       confidence=float(np.mean([c[4] for c in g])) if g else 0.8)
-        for x0, x1, y0, y1, conf in sorted(g, key=lambda c: c[2]):
-            lane.bands.append(RawBand(x0=x0 + ox, x1=x1 + ox, y0=oy + y0, y1=oy + y1,
-                                      y_center=oy + (y0 + y1) / 2, confidence=conf))
+                       confidence=float(np.mean([c.conf for c in g])) if g else 0.8)
+        for c in sorted(g, key=lambda m: m.y0):
+            lane.bands.append(RawBand(x0=c.x0 + ox, x1=c.x1 + ox, y0=oy + c.y0, y1=oy + c.y1,
+                                      y_center=oy + (c.y0 + c.y1) / 2, confidence=c.conf))
         lanes.append(lane)
     return lanes
 
@@ -132,7 +126,7 @@ class UNetEngine(Engine):
                              lambda f: on_progress("lanes" if f < 0.5 else "bands", 0.2 + 0.5 * f))
         if is_cancelled():
             raise JobCancelled
-        lanes = raw_lanes_from_mask(prob, spec, ox, oy)
+        lanes = raw_lanes_from_mask(prob, spec, ox, oy, gray=data)
         types = {ln.index: ln.type for ln in (spec.lanes or [])} if spec else {}
         for ln in lanes:
             ln.type = types.get(ln.index, "marker" if (ln.index == 1 and spec and spec.marker)

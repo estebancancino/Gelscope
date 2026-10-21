@@ -62,11 +62,11 @@ Tres repeticiones.
 | RF-05 Sugerir analistas | ✅ | `store.test.ts` (sin duplicados, sin distinguir mayúsculas); UI con `datalist`. |
 | RF-06 Enviar a la VPS | ✅ | `api-client.test.ts` + `api-integration.test.ts` (multipart real, idempotencia, 200 en el reintento); `renderer.test.ts`: el envío fallido se reintenta con el **mismo `jobId`** (corrección M2). |
 | RF-07 Progreso y cancelación | ✅ | `pytest` (etapas, cancelación entre etapas); `renderer.test.ts` (cancelar durante la subida, salir de Procesando, error terminal vs. de red; correcciones M1/M3); E2E muestra las 4 etapas. «Cancelar retorna a Especificar» y la salida de la vista Procesando solo están verificadas por pruebas unitarias del orquestador, no en el E2E. |
-| RF-08 Detectar carriles | ✅ | `test_engine.py`; E2E (4 carriles propuestos). |
+| RF-08 Detectar carriles | 🟡 | Geles sintéticos: `test_engine.py`, `test_lanes.py`; E2E. **Geles reales:** el motor clásico falla (§8.2); `UNetEngine` + rejilla acierta el número de carriles en las 3 fotos probadas (sin referencia formal). |
 | RF-09 Clasificar carriles | ✅ | Motor respeta `spec.lanes`; UI permite cambiar el tipo (E2E lee el tipo del carril 1). |
 | RF-10 Ajustar especificación | ✅ | E2E: arrastre de separadores, agregar/quitar, umbrales, marcador. Recorte y zona de ruido: `test_engine.py` y control en la UI, **sin prueba E2E del dibujo con el ratón**. |
 | RF-11 Redetectar carriles | ✅ | E2E (reemplaza y ofrece volver). Con imágenes de más de 2048 px la especificación se reescala a la copia reducida (`main.test.ts`, corrección A3); **no hay E2E con una imagen grande**. |
-| RF-12 Detectar bandas | ✅ | `test_engine.py`; E2E. |
+| RF-12 Detectar bandas | 🟡 | `test_engine.py`; E2E con geles sintéticos. **Geles reales:** `ClassicEngine` falla; la U-Net segmenta bien pero omite alguna banda saturada con estela (§8.2). |
 | RF-13 Presencia/ausencia | 🟡 | `test_engine.py` (`present/absent/empty/excluded`). **Limitación conocida (auditoría M7):** el umbral de bandas es relativo a la banda más fuerte de todo el gel, así que bandas débiles de muestra pueden salir «ausente» sin aviso (con un marcador muy intenso). Pendiente de normalizar por carril o usar un umbral absoluto. |
 | RF-14 Peso molecular | ✅ | `test_engine.py` (error < 15 %, sin marcador → `null` + advertencia). Solo con geles sintéticos. Los pesos del marcador aceptan coma o punto decimal y se muestran como se leyeron (`renderer.test.ts`, corrección M5). |
 | RF-15 Cuestionables | ✅ | `test_engine.py`; E2E (banda tenue → «Dudosa»). |
@@ -165,6 +165,32 @@ Quedan **pendientes** de esta ronda:
 - `/v1/health` no informa `maxImagePixels` ni `maxDecodedBytes`; el cliente acepta hasta 400 M px al importar y recién falla al subir (relacionado con M9).
 - Dos POST simultáneos con el mismo `jobId` pueden pisarse el temporal (no reproducido).
 - Memoria con la U-Net/PyTorch no medida; las mediciones usan imágenes sintéticas.
+
+## 8.2 Prueba con geles reales (18–21/10/2026)
+
+Se probaron **3 fotografías reales** de geles del laboratorio (JPEG de 2000×1123, fondo rojo; escalera y muestras; no se guardaron en el
+repositorio). **No hay anotaciones de referencia**: «a ojo» significa que se contó visualmente sobre las superposiciones. Resultados:
+
+| Motor | 1.jpg (≈13 carriles) | 2.jpg (escalera + ≈11 muestras, estelas) | 3.jpg (≈13 carriles, gel inclinado) |
+|---|---|---|---|
+| `ClassicEngine` | 3 carriles, 3 bandas (**falla**) | 10 carriles, 1 banda por carril | 4 carriles (**falla**) |
+| `UNetEngine` con GelGenie Universal-Dic-2023 y agrupación por columnas (1.ª versión) | 5 carriles, 12 bandas | 14 carriles, 33 bandas | 9 carriles, 36 bandas |
+| `UNetEngine` + rejilla de carriles (`engine/lanes.py`) | **13 carriles**, escalera en el 9.º (7 bandas) | **13 carriles**, 19 bandas | **13 carriles**, escalera en el 8.º (6 bandas), 29 bandas |
+
+- Pesos: `mattaq/GelGenie-Universal-Dec-2023` (Hugging Face, Apache-2.0), checkpoint `checkpoints/checkpoint_epoch_579.pth` (172 MB). Arquitectura
+  verificada: `smp.Unet("resnet18", in_channels=1, classes=2)`; los pesos cargan con `strict=True` (0 claves faltantes). El checkpoint guarda la red en la
+  clave `network` (corregido en `extract_state_dict`). Polaridad: la imagen tal cual (bandas más claras que el fondo); invertida no detecta nada.
+- Tiempo y memoria (CPU, 16 hilos, imagen completa de 2 MP): ≈2,5 s por imagen y ≈0,6 GB de RAM. **No medido** con 4 vCPU ni con imágenes de 25–50 MP.
+- La U-Net segmenta bien las bandas y la escalera, pero **omite bandas que existen**: la banda de la muestra del carril 8 de `1.jpg` y la banda superior del carril 7 de
+  `3.jpg` (probabilidad ≈ 0), ambas saturadas con una estela. También marca las ranuras de los pocillos (en `2.jpg`, se descartan por alineación) y el frente de
+  colorante/dímeros del fondo (que son señal real, no «errores» del modelo).
+- La rejilla de carriles acierta el **número** de carriles y qué carril es la escalera en los 3 geles; los bordes de los carriles no se midieron contra una referencia.
+- **Los pocillos casi no ayudan en estas fotos:** en los JPEG las ranuras tienen un contraste de ~1 % y no se pudo fijar la fase con ellas (la fase sale de las
+  bandas). El código de pocillos solo afina la fase cuando coincide con la de las bandas (probado con geles sintéticos).
+- **Peso molecular:** no se evaluó (se desconoce el marcador real y sus pesos). La escalera de `1.jpg` salió con 7 bandas y la de `3.jpg` con 6 (se ven ≈9 y ≈10):
+  las bandas superiores, muy juntas, se funden en una sola caja.
+- **Conclusión:** con 3 imágenes no se puede afirmar exactitud (RNF-CAL-01 a 03 siguen **sin validar**). El motor U-Net con la rejilla es utilizable como
+  punto de partida con revisión humana; el motor clásico no lo es con fotos reales.
 
 ## 9. Cómo reproducir esta verificación
 

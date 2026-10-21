@@ -22,4 +22,5 @@ pythonpath = ["tests"]
 
 [tool.ruff.lint.per-file-ignores]
 "gelscope_admin/cli.py" = ["E501"]  # mensajes largos en español
+"gelscope_api/engine/lanes.py" = ["E501"]  # docstrings explicativos en español
 "tests/*" = ["E501"]

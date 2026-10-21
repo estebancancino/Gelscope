@@ -55,8 +55,8 @@ def test_unet_engine_con_predictor_inyectado(gel_png):
         "lanes": [{"index": 1, "type": "marker"}]})
     res = eng.analyze(path, spec, "full", lambda *_: None, lambda: False)
     assert res.model.name == "gelscope-unet"
-    # La máscara no ve el carril sin bandas: 7 grupos con bandas
-    assert [len(ln.bands) for ln in res.lanes] == [5, 1, 2, 1, 2, 1, 1]
+    # La rejilla de carriles conserva el carril sin bandas (el 7.º): 8 carriles, uno vacío
+    assert [len(ln.bands) for ln in res.lanes] == [5, 1, 2, 1, 2, 1, 0, 1]
     assert res.lanes[0].bands[0].molecularWeight.value == pytest.approx(10000)
 
 
