@@ -42,7 +42,7 @@ GELSCOPE_HOME=./var uvicorn gelscope_api.main:create_app --factory --port 8000
 
 1. Instale PyTorch solo CPU y el extra del modelo:
    `pip install torch --index-url https://download.pytorch.org/whl/cpu` y
-   `pip install -r requirements-model.txt`.
+   `pip install -r requirements-model.txt`. Para desarrollar y probar: `pip install -r requirements-dev.txt`.
 2. Descargue los pesos publicados por el usuario `mattaq` en Hugging Face y revise su licencia
    (Apache-2.0 en los modelos probados). Este repositorio **no** los incluye ni los descarga.
    Probado: [`mattaq/GelGenie-Universal-Dec-2023`](https://huggingface.co/mattaq/GelGenie-Universal-Dec-2023),

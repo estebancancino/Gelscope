@@ -21,6 +21,8 @@ import { cleanupTmp, makeResult, openStore, SPEC, tmpDir, writePng } from './hel
 
 afterAll(cleanupTmp);
 
+let picked: string | null = null; // lo que «elige» el usuario en el selector simulado
+
 describe('logger (RNF-MAN-02)', () => {
   it('escribe fecha, nivel, módulo e identificador del trabajo', () => {
     const dir = tmpDir();
@@ -115,7 +117,7 @@ describe('manejadores del proceso principal', () => {
       store,
       api,
       logger: createLogger({ logsDir: tmpDir() }),
-      dialogs: { selectImageFile: async () => null, selectFolder: async () => null },
+      dialogs: { selectImageFile: async () => picked, selectFolder: async () => picked },
     });
     return { store, handlers, submitted };
   }
@@ -129,6 +131,8 @@ describe('manejadores del proceso principal', () => {
     const { handlers, submitted, store } = setup();
     const src = join(tmpDir(), 'gel.png');
     await writePng(src);
+    picked = src;
+    await handlers.selectImageFile(); // el selector concede la ruta
     const info = await handlers.importImage(src);
     const analysis = await handlers.createAnalysis(info, { sampleCode: 'M-9', analyst: 'Ana' });
     await handlers.saveSpec(analysis.id, SPEC);
@@ -154,6 +158,8 @@ describe('manejadores del proceso principal', () => {
     const { handlers, submitted } = setup();
     const src = join(tmpDir(), 'grande.png');
     await sharp({ create: { width: 4096, height: 2048, channels: 3, background: { r: 30, g: 30, b: 30 } } }).png().toFile(src);
+    picked = src;
+    await handlers.selectImageFile(); // el selector concede la ruta
     const info = await handlers.importImage(src);
     const analysis = await handlers.createAnalysis(info, { sampleCode: 'G', analyst: 'Ana' });
     const jobId = '3f2a9c1e-5b7d-4e8a-9c21-7d4e5f6a8b91';
@@ -174,7 +180,7 @@ describe('manejadores del proceso principal', () => {
       store: openStore(),
       api: Object.assign(createApiClient({ baseUrl: 'http://127.0.0.1:1', maxRetries: 0 }), { getJobResult: async () => apiResult }),
       logger: createLogger({ logsDir: tmpDir() }),
-      dialogs: { selectImageFile: async () => null, selectFolder: async () => null },
+      dialogs: { selectImageFile: async () => picked, selectFolder: async () => picked },
     });
     const scaled = await handlers2.getJobResult(jobId, 2);
     expect(scaled.lanes[0].box).toEqual({ x: 20, y: 20, width: 200, height: 560 });
@@ -203,14 +209,93 @@ describe('getPreviewDataUrl', () => {
       store,
       api: createApiClient({ baseUrl: 'http://127.0.0.1:1', maxRetries: 0 }),
       logger: createLogger({ logsDir: tmpDir() }),
-      dialogs: { selectImageFile: async () => null, selectFolder: async () => null },
+      dialogs: { selectImageFile: async () => picked, selectFolder: async () => picked },
     });
     const src = join(tmpDir(), 'gel.png');
     await writePng(src);
+    picked = src;
+    await handlers.selectImageFile(); // el selector concede la ruta
     const info = await handlers.importImage(src);
     expect((await handlers.getPreviewDataUrl(info.previewPath!)).startsWith('data:image/png;base64,')).toBe(true);
     await expect(handlers.getPreviewDataUrl(src)).rejects.toThrow(/no permitida/);
     await expect(handlers.getPreviewDataUrl(info.localPath)).rejects.toThrow(/no permitida/);
     await expect(handlers.getPreviewDataUrl(join(store.imagesDir, '..', 'gelscope.db'))).rejects.toThrow(/no permitida/);
+  });
+});
+
+describe('rutas del renderer (defensa en profundidad)', () => {
+  function setup2() {
+    const store = openStore();
+    const handlers = createHandlers({
+      store,
+      api: createApiClient({ baseUrl: 'http://127.0.0.1:1', maxRetries: 0 }),
+      logger: createLogger({ logsDir: tmpDir() }),
+      dialogs: { selectImageFile: async () => picked, selectFolder: async () => picked },
+    });
+    return { store, handlers };
+  }
+
+  it('rechaza rutas que no salieron de un selector', async () => {
+    const { handlers } = setup2();
+    const src = join(tmpDir(), 'gel.png');
+    await writePng(src);
+    await expect(handlers.importImage(src)).rejects.toThrow(/selector/);
+    await expect(handlers.validateImage(src)).rejects.toThrow(/selector/);
+    await expect(handlers.backupHistory(tmpDir())).rejects.toThrow(/selector/);
+    await expect(handlers.restoreHistory(tmpDir())).rejects.toThrow(/selector/);
+    await expect(
+      handlers.exportAll({ analysisId: 'x', formats: ['csv'], destFolder: tmpDir() }),
+    ).rejects.toThrow(/selector/);
+  });
+
+  it('rechaza rutas mal formadas antes de tocar el disco', async () => {
+    const { handlers } = setup2();
+    for (const bad of ['', 'relativa/gel.png', '/tmp/gel\u0000.png', 42 as unknown as string]) {
+      await expect(handlers.importImage(bad)).rejects.toThrow(/no es válida/);
+    }
+  });
+
+  it('acepta la ruta concedida por el selector y la carpeta de exportación predeterminada', async () => {
+    const { handlers, store } = setup2();
+    const src = join(tmpDir(), 'gel.png');
+    await writePng(src);
+    picked = src;
+    await handlers.selectImageFile();
+    await expect(handlers.importImage(src)).resolves.toBeDefined();
+    const dest = tmpDir();
+    store.saveDefaults({ ...store.loadDefaults(), exportFolder: dest });
+    // la carpeta guardada en Configuración se acepta (pasa la validación y falla después, por el id inexistente)
+    await expect(handlers.exportAll({ analysisId: 'no-existe', formats: ['csv'], destFolder: dest })).rejects.not.toThrow(/selector/);
+  });
+});
+
+describe('resultado de una especificación ya cambiada', () => {
+  it('si la spec cambió mientras corría el trabajo, el resultado queda no vigente', async () => {
+    const store = openStore();
+    const api = createApiClient({ baseUrl: 'http://127.0.0.1:1', maxRetries: 0 });
+    api.submitJob = async (jobId) => ({ jobId, state: 'queued', expiresAt: '2026-10-16T11:00:00-03:00' });
+    const handlers = createHandlers({
+      store, api, logger: createLogger({ logsDir: tmpDir() }),
+      dialogs: { selectImageFile: async () => picked, selectFolder: async () => picked },
+    });
+    const src = join(tmpDir(), 'gel.png');
+    await writePng(src);
+    picked = src;
+    await handlers.selectImageFile();
+    const info = await handlers.importImage(src);
+    const a = await handlers.createAnalysis(info, { sampleCode: 'S-1', analyst: 'Ana' });
+    await handlers.saveSpec(a.id, SPEC);
+    const jobId = '3f2a9c1e-5b7d-4e8a-9c21-7d4e5f6a8b99';
+    await handlers.submitJob(jobId, 'full', a.id);
+    await handlers.saveSpec(a.id, { ...SPEC, bandThreshold: 0.9 }); // el analista cambia la spec con el trabajo en curso
+    await handlers.saveResult(a.id, makeResult(jobId));
+    expect((await handlers.getAnalysis(a.id)).analysis.stale).toBe(true);
+    // sin cambios: queda vigente
+    const b = await handlers.createAnalysis(info, { sampleCode: 'S-2', analyst: 'Ana' });
+    await handlers.saveSpec(b.id, SPEC);
+    const job2 = '3f2a9c1e-5b7d-4e8a-9c21-7d4e5f6a8b98';
+    await handlers.submitJob(job2, 'full', b.id);
+    await handlers.saveResult(b.id, makeResult(job2));
+    expect((await handlers.getAnalysis(b.id)).analysis.stale).toBe(false);
   });
 });

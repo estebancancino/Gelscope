@@ -12,7 +12,7 @@ este entorno · ❌ no verificado / pendiente.
 | Suite | Comando | Resultado |
 |---|---|---|
 | API (Python) | `npm run test:api` | **139 pruebas, todas pasan** |
-| Escritorio (Vitest, incluye la integración M1 ↔ API real) | `npm test -w apps/desktop` | **138 pruebas, todas pasan** |
+| Escritorio (Vitest, incluye la integración M1 ↔ API real) | `npm test -w apps/desktop` | **143 pruebas, todas pasan** |
 | E2E (Playwright, Electron real + API real) | `npm run test:e2e -w apps/desktop` | **3 pruebas, pasan** (≈ 30 s; ejecutado el 22/10/2026 sobre HEAD tras D-76) |
 | E2E sobre la app **empaquetada** | `GELSCOPE_EXE=…\release\win-unpacked\Gelscope.exe npx playwright test` | **3 pruebas, pasan** (el 22/10/2026 pasó con el instalador compilado tras D-76; el compilado tras D-77 **no se pudo ejecutar**: Windows (directiva de Device Guard de este equipo) bloqueó el `Gelscope.exe` sin firmar, así que esa última compilación no tiene E2E empaquetado; antes la evidencia era del 16/10) |
 | Linters | `npm run lint` (eslint, tsc aparte, ruff) | sin errores |
@@ -121,8 +121,9 @@ Tres repeticiones.
 5. **Sin autenticación** (decisión del equipo): restringir el acceso por red hasta definir un mecanismo.
 6. **Rotación:** desde D-74 las coordenadas vuelven a la imagen original (probado con gel sintético en ClassicEngine y UNetEngine); la caja del carril es aproximada en los extremos y la vista previa de Especificar no se gira.
 7. **E2E del instalador más reciente (pendiente de probar en otro equipo):** el `Gelscope.exe` compilado tras D-77 lo bloqueó la directiva de Device Guard de este equipo (el exe no está firmado, D-50). Quien lo pruebe debe ejecutar `GELSCOPE_EXE=<ruta>\win-unpacked\Gelscope.exe npx playwright test` en `apps/desktop` (3 pruebas) y, aparte, instalar `Gelscope-Setup-0.1.0.exe` en un Windows 10/11 limpio (criterio 1 del SRS).
-8. **Funciones no implementadas:** gestión de analistas y JSON opcional en Configuración, arrastrar y soltar archivos (D-43).
-8. **Brechas de pruebas automáticas:** dibujo de recorte/zona de ruido con el ratón, restauración desde la UI, cancelación desde la
+8. **Decisiones de diseño aún abiertas, sin datos del laboratorio para resolverlas:** el umbral de bandas es relativo a la banda más fuerte de todo el gel (M7); `prepare()` invierte la imagen si su mediana supera 0,5 (heurística no probada con la U-Net); el CSV usa coma y punto decimal (Excel es-CL puede necesitar `;`, M11); el multipart de la API pasa por el temporal del sistema (M8); no hay prueba de aceptación de RNF-CAL ni de usabilidad.
+9. **Funciones no implementadas:** gestión de analistas y JSON opcional en Configuración, arrastrar y soltar archivos (D-43).
+10. **Brechas de pruebas automáticas:** dibujo de recorte/zona de ruido con el ratón, restauración desde la UI, cancelación desde la
    vista Procesando y la revisión visual en escala de grises.
 9. Las decisiones de contrato marcadas «a validar» (D-30, D-40) deben aprobarse en equipo (el contrato se versiona).
 
@@ -160,9 +161,9 @@ permanente del servidor (413, 415, 422, conflicto) ya no ofrece «Reintentar»; 
 
 Quedan **pendientes** de esta ronda:
 - No hay conciliación al iniciar la app: **cerrar la ventana durante «Procesando»** deja el análisis en «Procesando» y el trabajo vivo en el servidor hasta una hora.
-- Las copias `respaldos/antes-de-restaurar` se acumulan sin poda ni comprobación de espacio libre; el rollback a mitad del intercambio de restauración no tiene prueba que inyecte un fallo.
+- ~~Las copias `antes-de-restaurar` se acumulan~~ (poda a las 3 más recientes, D-80); sigue sin comprobarse el espacio libre y el rollback a mitad del intercambio de restauración no tiene prueba que inyecte un fallo.
 - El componente `Procesando` no tiene prueba de componente (la lógica está probada en el orquestador, no en la vista).
-- IPC como defensa en profundidad: `importImage`, `backupHistory`, `restoreHistory` y `destFolder` aceptan rutas arbitrarias del renderer y no hay `setPermissionRequestHandler` (solo explotable si el renderer se compromete).
+- ~~IPC como defensa en profundidad~~: resuelto en D-80 (rutas concedidas por selector, permisos denegados, solo el marco principal). Sigue sin validarse cada argumento con un esquema.
 - `/v1/health` no informa `maxImagePixels` ni `maxDecodedBytes`; el cliente acepta hasta 400 M px al importar y recién falla al subir (relacionado con M9).
 - Dos POST simultáneos con el mismo `jobId` pueden pisarse el temporal (no reproducido).
 - Memoria de la U-Net: medida en §8.3 (una sola imagen de 100 MP, 16 hilos); falta la medición en una VPS de 4 vCPU.
@@ -205,7 +206,7 @@ Auditoría independiente de todo el proyecto (lint, typecheck y pruebas limpios;
 
 **Revisión de esas correcciones (22/10/2026, D-71):** una segunda revisión independiente del commit d63159a no halló regresiones (el `.pth` real de GelGenie carga con `weights_only=True`; las 3 fotos siguen en 13 carriles). Corrigió: tope del paso con carriles alternos, `warning` acotado, mensaje de archivo corrupto, normalización de `MODEL_SHA256`, insignia «degradado» en la app, documentación de `deploy/` y pruebas que no requieren torch. Pruebas: API 104, escritorio 130; E2E no ejecutado.
 
-**Cerrado después (D-75 a D-79):** reclasificación de carriles automáticos en Resultados (RF-09), leyenda «herramienta de apoyo» en Resultados (SRS 3.4), aviso de `http://` remoto en Configuración, `laneCount` en la U-Net, normalización de intensidad por profundidad real, N-8 (errores del framework en problem+json), N-11 (imagen de 1 px), `jobId` UUID v4, fecha ISO en los registros, N-5 (estados HTTP en el cliente), N-9 y subidas con el mismo `jobId`, N-10 (cierre con hilo vivo), conciliación al arrancar la app, validación de `saveResult`, instancia única de la app. 
+**Cerrado después (D-75 a D-81):** rutas del IPC concedidas por selector, permisos y marco del renderer, poda de copias previas, resultado obsoleto si la spec cambia durante el análisis, dependencias de Python fijadas, reclasificación de carriles automáticos en Resultados (RF-09), leyenda «herramienta de apoyo» en Resultados (SRS 3.4), aviso de `http://` remoto en Configuración, `laneCount` en la U-Net, normalización de intensidad por profundidad real, N-8 (errores del framework en problem+json), N-11 (imagen de 1 px), `jobId` UUID v4, fecha ISO en los registros, N-5 (estados HTTP en el cliente), N-9 y subidas con el mismo `jobId`, N-10 (cierre con hilo vivo), conciliación al arrancar la app, validación de `saveResult`, instancia única de la app. 
 
 **Siguen abiertos** (auditoría 3): N-14 (inversión por mediana en `prepare`), N-15 a N-17, huecos de pruebas (N-18) y los pendientes de §8.1.
 

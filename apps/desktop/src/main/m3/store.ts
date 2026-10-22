@@ -412,6 +412,23 @@ export class LocalStore {
   }
 
   /** Forma canónica para detectar cambios reales de la especificación. */
+  /** Huella de la especificación (misma serialización que usa la auditoría). */
+  specFingerprint(spec: Spec): string {
+    return LocalStore.canonical(spec);
+  }
+
+  /**
+   * Marca el resultado vigente como no vigente (p. ej. la especificación cambió mientras el trabajo corría:
+   * el resultado corresponde a la anterior).
+   */
+  markResultStale(analysisId: string): void {
+    this.requireAnalysis(analysisId);
+    this.tx('obsoleto', () => {
+      this.db.prepare('UPDATE analisis SET resultado_obsoleto = 1 WHERE id = ?').run(analysisId);
+      this.audit(analysisId, null, 'mark_stale', 'resultado', null, null, 'especificación cambiada durante el análisis');
+    });
+  }
+
   private static canonical(spec: Spec): string {
     return JSON.stringify({
       crop: spec.crop ?? null,

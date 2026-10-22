@@ -1,5 +1,5 @@
 // Proceso principal de Electron: M1, M3, M4, IPC y logger.
-import { app, BrowserWindow, dialog, ipcMain } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, session } from 'electron';
 import { join } from 'node:path';
 import { API_METHODS, ipcChannel, toIpcResult } from '../shared/ipc';
 import { createApiClient } from './api-client';
@@ -55,10 +55,19 @@ async function main(): Promise<void> {
       },
     },
   });
+  // El renderer no necesita cámara, ubicación, notificaciones ni ningún otro permiso del navegador.
+  session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
+  session.defaultSession.setPermissionCheckHandler(() => false);
   for (const name of API_METHODS) {
-    ipcMain.handle(ipcChannel(name), (_e, ...args: unknown[]) =>
-      toIpcResult(() => (handlers[name] as (...a: unknown[]) => unknown)(...args)),
-    );
+    ipcMain.handle(ipcChannel(name), (e, ...args: unknown[]) => {
+      // Solo el marco principal de nuestra ventana puede llamar a la API (no un iframe ni otra página).
+      if (e.senderFrame !== e.sender.mainFrame || e.sender !== win.webContents) {
+        return toIpcResult(() => {
+          throw new Error('Llamada no autorizada.');
+        });
+      }
+      return toIpcResult(() => (handlers[name] as (...a: unknown[]) => unknown)(...args));
+    });
   }
 
   const win = new BrowserWindow({

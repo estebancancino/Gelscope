@@ -55,7 +55,7 @@ El motor clásico (por defecto) **no necesita PyTorch**. Para la U-Net, instale 
 versión por defecto de `pip` descarga cientos de MB de librerías CUDA que aquí no sirven.
 
 ```bash
-sudo -u gelscope /opt/gelscope/venv/bin/pip install torch --index-url https://download.pytorch.org/whl/cpu
+sudo -u gelscope /opt/gelscope/venv/bin/pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/cpu
 sudo -u gelscope /opt/gelscope/venv/bin/pip install -r /opt/gelscope/app/requirements-model.txt
 ```
 

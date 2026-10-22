@@ -47,6 +47,27 @@ async function describe(root: string, rel: string): Promise<ManifestFile> {
   return { path: rel, bytes: (await stat(abs)).size, sha256: await sha256File(abs) };
 }
 
+/** Cuántas copias «antes de restaurar» se conservan (las más recientes); las demás se borran. */
+export const KEEP_PRE_RESTORE_BACKUPS = 3;
+
+/** Borra las copias más antiguas de `dir`, dejando las `keep` más recientes (y siempre `protect`). */
+export async function pruneBackups(dir: string, keep: number, protect?: string): Promise<number> {
+  let names: string[];
+  try {
+    names = (await readdir(dir, { withFileTypes: true })).filter((e) => e.isDirectory() && e.name.startsWith('gelscope-respaldo-')).map((e) => e.name);
+  } catch {
+    return 0;
+  }
+  names.sort().reverse(); // el nombre lleva la fecha ISO: lo más reciente primero
+  let removed = 0;
+  for (const name of names.slice(keep)) {
+    const abs = join(dir, name);
+    if (protect && abs === protect) continue;
+    await rm(abs, { recursive: true, force: true }).then(() => removed++).catch(() => undefined);
+  }
+  return removed;
+}
+
 /** backupHistory (RF-26): copia consistente de la base y de las imágenes en `dest`. */
 export async function backupHistory(store: LocalStore, dest: string): Promise<BackupReport> {
   const createdAt = new Date().toISOString();
@@ -158,8 +179,10 @@ export async function restoreHistory(store: LocalStore, src: string): Promise<Re
     }
 
     // A1: antes de reemplazar nada se guarda una copia del historial actual (queda en respaldos/)
-    const previous = await backupHistory(store, join(store.backupsDir, 'antes-de-restaurar'));
+    const previousDir = join(store.backupsDir, 'antes-de-restaurar');
+    const previous = await backupHistory(store, previousDir);
     previousBackup = previous.path;
+    await pruneBackups(previousDir, KEEP_PRE_RESTORE_BACKUPS, previous.path);
 
     // Intercambio: lo actual pasa a `anterior`, lo preparado pasa a ser lo vigente.
     store.close();

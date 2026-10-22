@@ -605,3 +605,17 @@ describe('correcciones de la auditoría: restauración segura y rutas válidas (
     await expect(s.restoreHistory(backup.path)).rejects.toBeInstanceOf(IncompatibleBackupError);
   });
 });
+
+describe('poda de copias «antes de restaurar»', () => {
+  it('conserva las más recientes y respeta la protegida', async () => {
+    const { mkdirSync, readdirSync } = await import('node:fs');
+    const { pruneBackups } = await import('../src/main/m3/backup');
+    const dir = join(tmpDir(), 'antes');
+    const names = [1, 2, 3, 4, 5].map((i) => `gelscope-respaldo-2026-10-2${i}T10-00-00-000Z`);
+    for (const n of names) mkdirSync(join(dir, n), { recursive: true });
+    mkdirSync(join(dir, 'otra-carpeta'), { recursive: true }); // no es un respaldo: no se toca
+    expect(await pruneBackups(dir, 2)).toBe(3);
+    expect(readdirSync(dir).sort()).toEqual([names[3], names[4], 'otra-carpeta']);
+    expect(await pruneBackups(join(dir, 'no-existe'), 2)).toBe(0);
+  });
+});
