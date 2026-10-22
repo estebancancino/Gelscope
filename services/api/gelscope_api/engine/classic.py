@@ -3,7 +3,8 @@
 Cubre RF-08 (carriles), RF-09 (clasificación), RF-10 (recorte/rotación), RF-12 (bandas),
 RF-13 (presencia), RF-14 (peso molecular), RF-15 (cuestionables) y calidad (SRS 3.4).
 
-Con rotación distinta de 0, las coordenadas se expresan en el recorte ya enderezado.
+Con rotación distinta de 0 el recorte se endereza para detectar, pero las coordenadas devueltas
+vuelven al marco de la imagen original (`rotation.py`, D-74).
 """
 from __future__ import annotations
 
@@ -18,6 +19,7 @@ from .base import Engine, EngineError, JobCancelled
 from .common import RawBand, RawLane, assemble
 from .imageio import GrayImage, load_gray
 from .quality import check_image_quality
+from .rotation import crop_separators, unrotate_lanes
 
 LANE_PROMINENCE = 0.15  # fracción del rango del perfil de columnas
 CENTER_FRACTION = 0.5  # parte central del carril usada para el perfil de filas
@@ -35,15 +37,15 @@ def prepare(img: GrayImage, spec: Spec | None) -> tuple[np.ndarray, int, int]:
         x0, y0 = min(c.x, data.shape[1] - 1), min(c.y, data.shape[0] - 1)
         data = data[y0:y0 + c.height, x0:x0 + c.width]
     data = np.array(data, dtype=np.float32)  # copia propia
+    if spec is not None and spec.noiseZone is not None:
+        n = spec.noiseZone  # RF-10: la zona de ruido (marco original) se ignora; antes de girar
+        ys, xs = slice(max(0, n.y - y0), max(0, n.y - y0 + n.height)), \
+            slice(max(0, n.x - x0), max(0, n.x - x0 + n.width))
+        data[ys, xs] = float(np.median(data))
     if spec is not None and abs(spec.rotationDeg) > 1e-6:
         data = ndimage.rotate(data, spec.rotationDeg, reshape=False, order=1, mode="nearest")
     if float(np.median(data)) > 0.5:
         data = 1.0 - data
-    if spec is not None and spec.noiseZone is not None:
-        n = spec.noiseZone  # RF-10: la zona de ruido se ignora
-        ys, xs = slice(max(0, n.y - y0), max(0, n.y - y0 + n.height)), \
-            slice(max(0, n.x - x0), max(0, n.x - x0 + n.width))
-        data[ys, xs] = float(np.median(data))
     return data, x0, y0
 
 
@@ -64,7 +66,7 @@ def detect_lane_bounds(data: np.ndarray, spec: Spec | None, x_offset: int
     """
     w = data.shape[1]
     if spec is not None and spec.laneSeparatorsX:
-        seps = sorted(s - x_offset for s in spec.laneSeparatorsX if 0 < s - x_offset < w)
+        seps = crop_separators(spec, x_offset, w)
         edges = [0, *seps, w]
         return [(a, b, 1.0) for a, b in zip(edges, edges[1:], strict=False) if b > a]
 
@@ -150,6 +152,7 @@ class ClassicEngine(Engine):
 
         on_progress("molecular_weight", 0.75)
         edge = self._edge_signal(data, bounds, raw_lanes)
+        unrotate_lanes(raw_lanes, w, h, spec.rotationDeg if spec else 0.0, ox, oy)
         warnings = check_image_quality(img, raw_lanes, edge)
         check()
         return assemble(raw_lanes, spec, task, img.width, img.height,

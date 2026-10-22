@@ -11,7 +11,7 @@ este entorno · ❌ no verificado / pendiente.
 
 | Suite | Comando | Resultado |
 |---|---|---|
-| API (Python) | `npm run test:api` | **121 pruebas, todas pasan** |
+| API (Python) | `npm run test:api` | **129 pruebas, todas pasan** |
 | Escritorio (Vitest, incluye la integración M1 ↔ API real) | `npm test -w apps/desktop` | **130 pruebas, todas pasan** |
 | E2E (Playwright, Electron real + API real) | `npm run test:e2e -w apps/desktop` | **3 pruebas, pasan** (≈ 30 s) |
 | E2E sobre la app **empaquetada** | `GELSCOPE_EXE=…\release\win-unpacked\Gelscope.exe npx playwright test` | **3 pruebas, pasan** |
@@ -77,7 +77,7 @@ Tres repeticiones.
 | RF-20 Reabrir análisis | ✅ | E2E (reabre sin duplicar); `store.test.ts`. |
 | RF-21 PDF | ✅ | `export.test.ts` (identificación, imagen, resumen, resultados, revisiones, notas, versión del modelo, automático vs humano). Plantilla propia (DP-04 abierto). |
 | RF-22 CSV | 🟡 | `export.test.ts` (UTF-8, encabezados, una fila por banda). Separador coma y punto decimal (D-37): **en Excel con configuración regional es-CL se abre en una sola columna** (auditoría M11); hay que importarlo como CSV o cambiar el separador. Pendiente de decisión con el laboratorio. |
-| RF-23 PNG anotado | ✅ | `export.test.ts`; revisión visual de la imagen. Máximo 3.000 px de lado y leyenda debajo. Con rotación ≠ 0 las anotaciones son aproximadas (D-31). |
+| RF-23 PNG anotado | ✅ | `export.test.ts`; revisión visual de la imagen. Máximo 3.000 px de lado y leyenda debajo. Con rotación ≠ 0 las cajas de bandas están en la imagen original (D-74, `test_rotation.py`); la caja del carril es aproximada en los extremos. Sin prueba de la imagen anotada con rotación. |
 | RF-24 Destino y estado | ✅ | E2E (carpeta, archivos creados y estado «Exportado»); `export.test.ts`. |
 | RF-25 Valores predeterminados | ✅ | `store.test.ts` (se copian, no se referencian). UI de Configuración probada en el E2E solo para la URL de la API. |
 | RF-26 Respaldo/restauración | ✅ | `store.test.ts` (instalación nueva, misma instalación, faltantes/dañados, incompatible); antes de restaurar se guarda una copia del historial actual en `respaldos/antes-de-restaurar` y las rutas de imagen manipuladas se rechazan (correcciones A1 y M10). E2E crea el respaldo; la **restauración desde la UI** no está en el E2E. |
@@ -119,7 +119,7 @@ Tres repeticiones.
 3. **VPS:** probar `deploy/` (Caddy, systemd, TLS), medir 50 MB con 4 vCPU/4 GB y la purga a la hora real.
 4. **Windows:** ejecutar el instalador en Windows 10 y 11 limpios; considerar firma de código e ícono propio.
 5. **Sin autenticación** (decisión del equipo): restringir el acceso por red hasta definir un mecanismo.
-6. **Rotación:** con `rotationDeg ≠ 0` las anotaciones son aproximadas (D-31).
+6. **Rotación:** desde D-74 las coordenadas vuelven a la imagen original (probado con gel sintético en ClassicEngine y UNetEngine); la caja del carril es aproximada en los extremos y la vista previa de Especificar no se gira.
 7. **Funciones no implementadas:** gestión de analistas y JSON opcional en Configuración, arrastrar y soltar archivos (D-43).
 8. **Brechas de pruebas automáticas:** dibujo de recorte/zona de ruido con el ratón, restauración desde la UI, cancelación desde la
    vista Procesando y la revisión visual en escala de grises.

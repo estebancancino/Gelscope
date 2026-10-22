@@ -94,7 +94,7 @@ Aquí se indica al motor qué buscar. Al entrar por primera vez, Gelscope propon
 | Número de carriles | Reparte los carriles en partes iguales. |
 | **Redetectar carriles** | Pide una nueva propuesta al motor. Puede indicar cuántos carriles espera (opcional). Se aplica sobre lo que ya ajustó; **Volver a la propuesta anterior** deshace. |
 | Tipo de cada carril | Marcador de peso, Control, Muestra, Vacío o Excluido. |
-| Rotación | De -45° a 45°. |
+| Rotación | De -45° a 45°. El motor endereza el recorte para detectar y devuelve las cajas sobre la foto original. Las cajas de las **bandas** son exactas (envolvente); la de cada **carril** es la franja donde la tira inclinada cruza la fila central, y en los extremos puede desviarse unos píxeles. La vista previa no se gira. |
 | Umbral de bandas | Cuánto debe destacar una banda para detectarse (más alto = menos bandas). |
 | Umbral de cuestionables | Bajo este valor de confianza, una detección queda como «dudosa». |
 | Marcador de peso | Nombre, unidad (bp o kDa) y **pesos conocidos de mayor a menor**. Separe con espacio, «;» o «, »; la coma pegada a dígitos es decimal («97,4 66,2 45»). Bajo el campo se muestra cómo se leyeron. «Analizar sin marcador» omite los pesos. |

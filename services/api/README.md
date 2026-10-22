@@ -33,8 +33,8 @@ GELSCOPE_HOME=./var uvicorn gelscope_api.main:create_app --factory --port 8000
 
 - **ClassicEngine** (por defecto, sin pesos): perfiles de intensidad y `scipy.signal.find_peaks`.
   Cubre carriles, bandas, presencia/ausencia, peso molecular (interpolación log-lineal con el
-  marcador), cuestionables y advertencias de calidad. Con rotación distinta de 0 las
-  coordenadas quedan en el recorte enderezado.
+  marcador), cuestionables y advertencias de calidad. Con rotación distinta de 0 el recorte
+  se endereza para detectar y las coordenadas vuelven a la imagen original (D-74).
 - **UNetEngine** (opcional): U-Net con encoder ResNet-18, 1 canal de entrada y 2 clases,
   inferencia por mosaicos de 1024 px con 64 px de solape.
 

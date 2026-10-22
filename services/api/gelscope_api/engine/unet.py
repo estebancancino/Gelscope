@@ -20,6 +20,7 @@ from .classic import prepare
 from .common import RawBand, RawLane, assemble
 from .imageio import load_gray
 from .quality import check_image_quality
+from .rotation import crop_separators, unrotate_lanes
 from .tiling import predict_tiled
 
 Predictor = Callable[[np.ndarray], np.ndarray]
@@ -119,7 +120,7 @@ def raw_lanes_from_mask(prob: np.ndarray, spec: Spec | None, ox: int, oy: int,
         comps = lanes_mod.grow_components(comps, gray)
 
     if has_seps:
-        seps = sorted({s - ox for s in spec.laneSeparatorsX if 0 < s - ox < w})  # type: ignore[union-attr]
+        seps = crop_separators(spec, ox, w)
         edges = [0.0, *map(float, seps), float(w)]
         by_lane: list[list[lanes_mod.Component]] = [
             [c for c in comps if a <= c.cx < b] for a, b in zip(edges, edges[1:], strict=False)]
@@ -176,6 +177,8 @@ class UNetEngine(Engine):
             if ln.type in ("excluded", "empty") or task == "lanes":
                 ln.bands = []
         on_progress("molecular_weight", 0.75)
+        rot = spec.rotationDeg if spec else 0.0
+        unrotate_lanes(lanes, data.shape[1], data.shape[0], rot, ox, oy)
         warnings = check_image_quality(img, lanes)
         return assemble(lanes, spec, task, img.width, img.height,
                         ModelInfo(name=self.name, version=self.version), warnings)

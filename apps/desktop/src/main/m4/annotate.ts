@@ -152,8 +152,8 @@ function legendSvg(width: number, height: number, k: number, d: AnalysisDetail):
  * renderAnnotated (RF-23, RNF-USA-02): PNG con carriles, bandas, marcador, controles, zona de ruido
  * y leyenda. Requiere un resultado vigente (el llamador verifica `stale`).
  *
- * Nota (D-21/D-31): con rotación ≠ 0 las coordenadas de la API están en el recorte enderezado,
- * por lo que las anotaciones sobre la imagen original son aproximadas.
+ * Nota (D-74): con rotación ≠ 0 la API devuelve las coordenadas en la imagen original; la caja del
+ * carril es aproximada en los extremos (la tira inclinada se aproxima por su cruce con la fila central).
  */
 export async function renderAnnotated(detail: AnalysisDetail): Promise<Buffer> {
   if (!detail.result) throw new ExportError('El análisis no tiene resultados para anotar.');
