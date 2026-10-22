@@ -130,7 +130,7 @@ Verá el gel anotado a la izquierda y la tabla de carriles y bandas a la derecha
 **Qué hacer con lo dudoso**
 - **Confirmar**: acepta la detección.
 - **Descartar**: la rechaza (queda en el registro, tachada).
-- **Corregir**: en una banda, cambia el peso molecular (déjelo vacío para «sin valor»); en un carril, cambia su tipo.
+- **Corregir**: en una banda, cambia el peso molecular (déjelo vacío para «sin valor»); en un carril, cambia su tipo. Un carril sin dudas (automático) solo muestra **Corregir tipo**. Cambiar el tipo en Resultados **no recalcula** los pesos moleculares (p. ej. al marcar otro carril como marcador): para eso cambie el tipo en Especificar y vuelva a analizar.
 - **Deshacer última decisión**: revierte la decisión más reciente.
 
 Cada decisión guarda **quién y cuándo** la tomó, con un registro de auditoría. El contador «Revisados: X de Y» muestra su avance.

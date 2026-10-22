@@ -198,6 +198,16 @@ test('flujo principal de punta a punta', async () => {
   await expect(pendingRow).toContainText('1234 bp');
   await expect(pendingRow).toContainText('Ana Pérez');
 
+  // reclasificar un carril automático (RF-09): queda corregido, con analista
+  const autoLane = table.locator('tr[data-item^="lane:"]', { has: win.locator('.badge-automatico') }).first();
+  const laneItem = (await autoLane.getAttribute('data-item'))!;
+  const laneRow = table.locator(`tr[data-item="${laneItem}"]`);
+  await laneRow.getByRole('button', { name: 'Corregir tipo' }).click();
+  await win.getByLabel('Nuevo tipo de carril').selectOption('control');
+  await win.getByRole('button', { name: 'Guardar corrección' }).click();
+  await expect(laneRow.locator('.badge-corregido')).toContainText('Corregida');
+  await expect(laneRow).toContainText('Control');
+
   // 6. Cambiar la especificación vuelve obsoletos los resultados y bloquea exportar (RF-17)
   await win.getByRole('list', { name: 'Pasos del análisis' }).getByRole('button', { name: 'Especificar' }).click();
   await win.getByLabel('Umbral de cuestionables', { exact: true }).fill('0.8');

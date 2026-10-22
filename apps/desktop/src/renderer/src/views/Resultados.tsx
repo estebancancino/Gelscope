@@ -201,11 +201,16 @@ export function Resultados() {
                       <ReviewBadge status={status} />
                     </td>
                     <td>
-                      {(status !== 'automatico' || it.kind === 'band') && (
+                      {(status !== 'automatico' || it.kind === 'band') ? (
                         <div className="actions">
                           <button disabled={busy} onClick={(e) => (e.stopPropagation(), void review(id, 'confirm'))}>Confirmar</button>
                           <button disabled={busy} onClick={(e) => (e.stopPropagation(), void review(id, 'discard'))}>Descartar</button>
                           <button disabled={busy} onClick={(e) => (e.stopPropagation(), setEditing(editing === id ? null : id))}>Corregir</button>
+                        </div>
+                      ) : (
+                        // RF-09: el analista puede reclasificar cualquier carril, también uno sin dudas
+                        <div className="actions">
+                          <button disabled={busy} onClick={(e) => (e.stopPropagation(), setEditing(editing === id ? null : id))}>Corregir tipo</button>
                         </div>
                       )}
                       {editing === id && (
