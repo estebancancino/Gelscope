@@ -11,10 +11,10 @@ este entorno · ❌ no verificado / pendiente.
 
 | Suite | Comando | Resultado |
 |---|---|---|
-| API (Python) | `npm run test:api` | **129 pruebas, todas pasan** |
+| API (Python) | `npm run test:api` | **130 pruebas, todas pasan** |
 | Escritorio (Vitest, incluye la integración M1 ↔ API real) | `npm test -w apps/desktop` | **130 pruebas, todas pasan** |
-| E2E (Playwright, Electron real + API real) | `npm run test:e2e -w apps/desktop` | **3 pruebas, pasan** (≈ 30 s; última ejecución 22/10/2026 sobre el código previo a la tanda 3) |
-| E2E sobre la app **empaquetada** | `GELSCOPE_EXE=…\release\win-unpacked\Gelscope.exe npx playwright test` | **3 pruebas, pasan** |
+| E2E (Playwright, Electron real + API real) | `npm run test:e2e -w apps/desktop` | **3 pruebas, pasan** (≈ 30 s; ejecutado el 22/10/2026 sobre HEAD tras la tanda 4) |
+| E2E sobre la app **empaquetada** | `GELSCOPE_EXE=…\release\win-unpacked\Gelscope.exe npx playwright test` | **3 pruebas, pasan** (instalador regenerado y ejecutado el 22/10/2026 sobre HEAD tras la tanda 4; antes era del 16/10) |
 | Linters | `npm run lint` (eslint, tsc aparte, ruff) | sin errores |
 
 Entorno de las pruebas: Windows 11 Home (10.0.26200), Intel Core i7-11800H (16 hilos), 15,8 GB de RAM, Node 24, Python 3.12.
