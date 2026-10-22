@@ -6,6 +6,8 @@ funciona sin ellos usando ClassicEngine.
 """
 from __future__ import annotations
 
+import hashlib
+import pickle
 from collections.abc import Callable
 from pathlib import Path
 
@@ -38,17 +40,48 @@ def extract_state_dict(state: object) -> dict:
     raise ValueError("El archivo de pesos no contiene un state_dict")
 
 
-def load_torch_predictor(model_path: Path) -> Predictor:
+def file_sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def load_checkpoint(model_path: Path, sha256: str | None = None, allow_unsafe: bool = False):
+    """Lee el archivo de pesos sin ejecutar código (RNF-SEG).
+
+    Un `.pth` es un pickle: cargarlo con `weights_only=False` ejecuta código arbitrario. Por
+    defecto se usa `weights_only=True`, que acepta tensores y los contenedores de un checkpoint
+    de GelGenie. Solo con `allow_unsafe` (MODEL_ALLOW_UNSAFE_PICKLE=1) se permite el pickle
+    completo, y entonces conviene fijar `sha256` (MODEL_SHA256). Si `sha256` está definido se
+    verifica antes de abrir el archivo.
+    """
+    import torch
+
+    if sha256 and file_sha256(model_path) != sha256.lower():
+        raise EngineError("El SHA-256 del archivo de pesos no coincide con MODEL_SHA256")
+    try:
+        return torch.load(model_path, map_location="cpu", weights_only=True)
+    except pickle.UnpicklingError as exc:
+        if not allow_unsafe:
+            raise EngineError(
+                "El archivo de pesos requiere pickle completo (posible ejecución de código); "
+                "no se carga. Convierta los pesos a un state_dict o defina "
+                "MODEL_ALLOW_UNSAFE_PICKLE=1 solo si confía en el archivo") from exc
+    return torch.load(model_path, map_location="cpu", weights_only=False)  # noqa: S614
+
+
+def load_torch_predictor(model_path: Path, sha256: str | None = None,
+                         allow_unsafe: bool = False) -> Predictor:
     """Carga la U-Net ResNet-18 y devuelve una función mosaico -> probabilidad de banda."""
     import segmentation_models_pytorch as smp
     import torch
 
     model = smp.Unet("resnet18", encoder_weights=None, in_channels=1, classes=2)
-    # weights_only=False: los checkpoints de GelGenie incluyen el optimizador; el archivo es local
-    state = torch.load(model_path, map_location="cpu", weights_only=False)
+    state = load_checkpoint(model_path, sha256, allow_unsafe)
     model.load_state_dict(extract_state_dict(state))
     model.eval()
-    torch.set_num_threads(max(1, torch.get_num_threads()))
 
     def predict(tile: np.ndarray) -> np.ndarray:
         h, w = tile.shape
@@ -80,7 +113,7 @@ def raw_lanes_from_mask(prob: np.ndarray, spec: Spec | None, ox: int, oy: int,
         comps = lanes_mod.grow_components(comps, gray)
 
     if has_seps:
-        seps = sorted(s - ox for s in spec.laneSeparatorsX if 0 < s - ox < w)  # type: ignore[union-attr]
+        seps = sorted({s - ox for s in spec.laneSeparatorsX if 0 < s - ox < w})  # type: ignore[union-attr]
         edges = [0.0, *map(float, seps), float(w)]
         by_lane: list[list[lanes_mod.Component]] = [
             [c for c in comps if a <= c.cx < b] for a, b in zip(edges, edges[1:], strict=False)]
@@ -110,10 +143,11 @@ class UNetEngine(Engine):
     name = "gelscope-unet"
 
     def __init__(self, model_path: Path, predictor: Predictor | None = None,
-                 version: str | None = None):
+                 version: str | None = None, sha256: str | None = None,
+                 allow_unsafe: bool = False):
         self.model_path = Path(model_path)
         self.version = version or self.model_path.stem
-        self._predict = predictor or load_torch_predictor(self.model_path)
+        self._predict = predictor or load_torch_predictor(self.model_path, sha256, allow_unsafe)
 
     def analyze(self, image: Path, spec: Spec | None, task: str,
                 on_progress: Callable[[str, float], None],

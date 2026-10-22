@@ -125,7 +125,8 @@ def estimate_pitch(centers: list[float], image_width: int, band_width: float = 0
     d = np.diff(sorted(centers))
     d = d[d > 0]
     lo = max(MIN_PITCH_FRAC * image_width, MIN_PITCH_OVER_BAND * band_width)
-    hi = MAX_PITCH_FRAC * image_width
+    # en geles de pocos carriles el paso supera el 20 % del ancho: el tope sigue al ancho de banda
+    hi = min(0.5 * image_width, max(MAX_PITCH_FRAC * image_width, 4 * band_width))
     best_p, best_err = None, np.inf
     for p in np.arange(max(lo, 8), hi, 1.0):
         k = np.maximum(np.round(d / p), 1)

@@ -241,6 +241,9 @@ components:
       required: [status, apiVersion, model, acceptedFormats, limits, queue]
       properties:
         status: { type: string, enum: [ok, degraded] }
+        warning:
+          type: string
+          description: 'Motivo del estado degraded (p. ej. MODEL_PATH definido pero el modelo no cargó). Ver D-67.'
         apiVersion: { type: string }
         model:
           type: object

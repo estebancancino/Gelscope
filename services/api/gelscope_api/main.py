@@ -21,20 +21,33 @@ from .runner import JobRunner
 from .temp_store import TempStore
 
 
-def build_engine(settings: Settings) -> Engine:
-    """Elige el motor: UNetEngine si MODEL_PATH existe; si no, ClassicEngine (por defecto)."""
+def select_engine(settings: Settings) -> tuple[Engine, str | None]:
+    """Elige el motor y, si MODEL_PATH está definido pero no se pudo usar, el motivo.
+
+    UNetEngine si MODEL_PATH carga; si no, ClassicEngine. El motivo alimenta el estado
+    `degraded` de /v1/health: el motor clásico no sirve con fotos reales (VERIFICACION §8.2).
+    """
     log = logging.getLogger("gelscope")
     if settings.engine == "fake":
-        return FakeEngine()
+        return FakeEngine(), None
+    issue = None
     if settings.model_path and Path(settings.model_path).is_file():
         try:
             from .engine.unet import UNetEngine
-            return UNetEngine(Path(settings.model_path))
-        except Exception:  # noqa: BLE001 - sin torch o pesos inválidos: se usa el clásico
+            return UNetEngine(Path(settings.model_path), sha256=settings.model_sha256,
+                              allow_unsafe=settings.model_allow_unsafe), None
+        except Exception as exc:  # noqa: BLE001 - sin torch o pesos inválidos: se usa el clásico
             log.exception("No se pudo cargar el modelo; se usa ClassicEngine")
+            issue = (f"No se pudo cargar el modelo ({type(exc).__name__}: {exc}); "
+                     "se usa el motor clásico")
     elif settings.model_path:
         log.warning("MODEL_PATH no existe (%s); se usa ClassicEngine", settings.model_path)
-    return ClassicEngine()
+        issue = "MODEL_PATH no existe; se usa el motor clásico"
+    return ClassicEngine(), issue
+
+
+def build_engine(settings: Settings) -> Engine:
+    return select_engine(settings)[0]
 
 
 def create_app(settings: Settings | None = None, engine: Engine | None = None,
@@ -43,7 +56,9 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
     setup_logging(settings.logs_dir)
     repo = JobsRepo(settings.db_path, clock)
     store = TempStore(settings.tmp_dir)
-    engine = engine or build_engine(settings)
+    engine_issue = None
+    if engine is None:
+        engine, engine_issue = select_engine(settings)
     runner = JobRunner(repo, store, engine, clock, settings.purge_interval_seconds)
 
     @asynccontextmanager
@@ -59,6 +74,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
                   lifespan=lifespan)
     app.state.settings, app.state.repo, app.state.store = settings, repo, store
     app.state.engine, app.state.runner, app.state.clock = engine, runner, clock
+    app.state.engine_issue = engine_issue
     install_error_handlers(app)
     app.include_router(health.router, prefix="/v1", tags=["Salud"])
     app.include_router(jobs.router, prefix="/v1", tags=["Trabajos"])

@@ -17,6 +17,8 @@ class Settings:
     max_pending: int = 50
     engine: str = "auto"
     model_path: str | None = None
+    model_sha256: str | None = None  # si se define, se verifica antes de cargar los pesos
+    model_allow_unsafe: bool = False  # permite pickle completo (ejecuta código del archivo)
     api_version: str = "1.0.0"
 
     @classmethod
@@ -32,6 +34,8 @@ class Settings:
             max_pending=int(e.get("MAX_PENDING_JOBS", 50)),
             engine=e.get("GELSCOPE_ENGINE", "auto"),
             model_path=e.get("MODEL_PATH") or None,
+            model_sha256=e.get("MODEL_SHA256") or None,
+            model_allow_unsafe=e.get("MODEL_ALLOW_UNSAFE_PICKLE", "") == "1",
         )
 
     @property

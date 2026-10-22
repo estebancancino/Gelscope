@@ -15,8 +15,9 @@ def check_health(request: Request) -> dict:
     if engine is None or not engine.loaded:
         raise ServiceUnavailable("El modelo no está cargado", retry_after=30)
     pending, running = st.repo.counts()
-    return {
-        "status": "ok",
+    issue = getattr(st, "engine_issue", None)
+    body = {
+        "status": "degraded" if issue else "ok",
         "apiVersion": st.settings.api_version,
         "model": {"name": engine.name, "version": engine.version, "loaded": engine.loaded},
         "acceptedFormats": ["image/tiff", "image/png", "image/jpeg"],
@@ -24,3 +25,6 @@ def check_health(request: Request) -> dict:
                    "jobTtlSeconds": st.settings.job_ttl_seconds},
         "queue": {"pending": pending, "running": running},
     }
+    if issue:
+        body["warning"] = issue
+    return body

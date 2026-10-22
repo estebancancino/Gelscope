@@ -215,6 +215,8 @@ Datos en `/opt/gelscope`: `jobs.db`, `tmp/`, `logs/`.
 | `MAX_PENDING_JOBS` | `50` | Trabajos en cola antes de responder 503 |
 | `GELSCOPE_ENGINE` | `auto` | `auto` (U-Net si hay pesos; si no, motor clásico) |
 | `MODEL_PATH` | — | Archivo de pesos de la U-Net |
+| `MODEL_SHA256` | — | SHA-256 esperado del archivo de pesos; se verifica antes de cargarlo (recomendado) |
+| `MODEL_ALLOW_UNSAFE_PICKLE` | — | `1` permite cargar un `.pth` que requiera pickle completo (ejecuta código del archivo). Déjelo sin definir salvo que confíe plenamente en el archivo |
 
 **CLI de administración** (por SSH; solo lectura salvo `purge`; no abre puertos):
 
@@ -241,9 +243,11 @@ Con `GELSCOPE_HOME=/opt/gelscope` definido. Para comprobar la política de priva
 # Parte 5 · Modelo de análisis
 
 - **Hoy:** el motor por defecto es **clásico** (`gelscope-classic`): perfiles de intensidad por columnas y filas, detección de picos, ajuste log-lineal del peso contra el marcador.
-  No requiere pesos. Se ha probado solo con geles **sintéticos**; falta validarlo con imágenes reales del laboratorio.
+  No requiere pesos. Se probó con geles **sintéticos** y, con fotos reales, **falla** (en 3 fotos halló 3, 10 y 4 carriles en geles de unos 13): **no lo use con geles reales**. Para trabajar con fotos configure `MODEL_PATH` (U-Net).
+  Si `MODEL_PATH` está definido y el modelo no carga, la API responde `degraded` en `/v1/health` (con un `warning`) y usa el motor clásico: revise los registros.
 - **U-Net (opcional):** arquitectura U-Net con encoder ResNet-18 (1 canal, 2 clases), inferencia por mosaicos de 1024 px con solape de 64 px.
-  Se activa con `MODEL_PATH`. **No se incluyen pesos**: los de GelGenie (Hugging Face, usuario `mattaq`) hay que descargarlos y comprobar que cargan.
+  Se activa con `MODEL_PATH`. **No se incluyen pesos**: los de GelGenie (Hugging Face, usuario `mattaq`) hay que descargarlos. Se probaron con 3 fotos reales (carriles correctos, pero omite alguna banda saturada; ver `VERIFICACION_MVP.md` §8.2).
+  Con la U-Net la escalera no siempre queda en el carril 1: si el marcador está en otro carril, cambie su tipo a «marcador» en Especificar o el peso molecular saldrá vacío.
   PyTorch solo CPU: `pip install torch --index-url https://download.pytorch.org/whl/cpu`.
 - **Ajuste fino:** se hace **fuera de la VPS**, con imágenes que el laboratorio autorice por escrito; solo se copia el archivo de pesos resultante.
   Debe validarse contra los objetivos del SRS (concordancia ≥ 90 %, error de conteo ≤ 1 banda por carril, error de peso ≤ 15 %).
