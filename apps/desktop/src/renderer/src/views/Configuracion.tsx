@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import type { BackupReport, Defaults, ExportFormat, RestoreReport } from '../../../shared/types';
 import { ConfirmDialog, Field, Spinner } from '../components/widgets';
 import { useApp } from '../context';
-import { formatBytes, WEIGHT_UNITS } from '../labels';
+import { formatBytes, isClassic, WEIGHT_UNITS } from '../labels';
 import { formatWeights, parseWeightsDetailed } from '../geometry';
 
 export function Configuracion() {
@@ -107,6 +107,7 @@ export function Configuracion() {
           )}
           {health.state === 'ok' && health.info.status !== 'degraded' && (
             <>
+              {isClassic(health.info.model.name) && <>⚠ Motor clásico: solo validado con geles sintéticos; con fotos reales falla. Configure el modelo U-Net (MODEL_PATH) en el servidor.<br /></>}
               ✓ Conectado. Modelo <strong>{health.info.model.name}</strong> {health.info.model.version} · límite {formatBytes(health.info.limits.maxImageBytes)} · cola {health.info.queue.pending}
             </>
           )}

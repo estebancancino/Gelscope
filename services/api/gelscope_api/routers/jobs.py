@@ -75,6 +75,8 @@ async def submit_job(
         raise InvalidSpec(_short(exc), jobId) from None
     if task == "full" and parsed_spec is None:
         raise InvalidSpec("spec es obligatoria con task = full", jobId)
+    if parsed_spec is not None:
+        _check_spec(parsed_spec, meta, jobId)
 
     existing = st.repo.get(jobId)
     if existing is not None:
@@ -103,7 +105,8 @@ async def submit_job(
         raise ImageTooLarge(f"La imagen es demasiado grande: {exc}", jobId) from None
     except EngineError as exc:
         st.store.delete_job(jobId)
-        raise UnsupportedMedia(f"La imagen está dañada o es ilegible: {exc}", jobId) from None
+        log.warning("imagen ilegible: %r", exc.__cause__ or exc, extra={"job_id": jobId})
+        raise UnsupportedMedia("La imagen está dañada o es ilegible", jobId) from None
     width, height = header.width, header.height
     if width * height > st.settings.max_image_pixels:
         st.store.delete_job(jobId)
@@ -137,6 +140,21 @@ def _idempotent(st, existing: Job, meta: JobMetadata) -> JSONResponse:
         raise JobConflict("El jobId ya existe con una imagen distinta", existing.job_id)
     return JSONResponse(_accepted(st.repo, existing), status_code=200,
                         headers={"Location": f"/v1/jobs/{existing.job_id}"})
+
+
+def _check_spec(spec: Spec, meta: JobMetadata, job_id: str) -> None:
+    """Validación semántica de la spec contra la imagen declarada (422 invalid_spec)."""
+    for name, box in (("crop", spec.crop), ("noiseZone", spec.noiseZone)):
+        if box is not None and (box.x + box.width > meta.width or box.y + box.height > meta.height):
+            raise InvalidSpec(
+                f"{name} queda fuera de la imagen ({meta.width}×{meta.height} px)", job_id)
+    seps = spec.laneSeparatorsX
+    bad_seps = seps is not None and (
+        len(set(seps)) != len(seps) or any(not 0 < s < meta.width for s in seps))
+    if bad_seps:
+        raise InvalidSpec("laneSeparatorsX debe tener valores únicos dentro de la imagen", job_id)
+    if spec.lanes is not None and len({ln.index for ln in spec.lanes}) != len(spec.lanes):
+        raise InvalidSpec("lanes tiene índices de carril repetidos", job_id)
 
 
 def _short(exc: Exception) -> str:

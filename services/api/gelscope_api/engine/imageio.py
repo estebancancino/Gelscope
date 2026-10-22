@@ -80,8 +80,8 @@ def probe_image(path: Path) -> ImageHeader:
                 return ImageHeader(w, h, w * h * bands * per_sample)
     except Image.DecompressionBombError as exc:
         raise ImageTooBigError(str(exc)) from exc
-    except Exception as exc:  # noqa: BLE001
-        raise EngineError(f"No se pudo leer la cabecera de la imagen: {exc}") from exc
+    except Exception as exc:  # noqa: BLE001 - el detalle (con rutas) queda solo en el encadenado
+        raise EngineError("No se pudo leer la cabecera de la imagen") from exc
     raise EngineError("Formato de imagen no reconocido")
 
 
@@ -106,8 +106,8 @@ def load_gray(path: Path) -> GrayImage:
             raise EngineError("Formato de imagen no reconocido")
     except EngineError:
         raise
-    except Exception as exc:  # noqa: BLE001
-        raise EngineError(f"No se pudo leer la imagen: {exc}") from exc
+    except Exception as exc:  # noqa: BLE001 - el detalle (con rutas) queda solo en el encadenado
+        raise EngineError("No se pudo leer la imagen") from exc
     if raw.ndim != 2 or raw.size == 0:
         raise EngineError("La imagen no tiene dimensiones válidas")
     top = float(raw.max())

@@ -11,7 +11,7 @@ este entorno · ❌ no verificado / pendiente.
 
 | Suite | Comando | Resultado |
 |---|---|---|
-| API (Python) | `npm run test:api` | **109 pruebas, todas pasan** |
+| API (Python) | `npm run test:api` | **121 pruebas, todas pasan** |
 | Escritorio (Vitest, incluye la integración M1 ↔ API real) | `npm test -w apps/desktop` | **130 pruebas, todas pasan** |
 | E2E (Playwright, Electron real + API real) | `npm run test:e2e -w apps/desktop` | **3 pruebas, pasan** (≈ 30 s) |
 | E2E sobre la app **empaquetada** | `GELSCOPE_EXE=…\release\win-unpacked\Gelscope.exe npx playwright test` | **3 pruebas, pasan** |

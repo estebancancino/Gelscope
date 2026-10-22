@@ -65,6 +65,11 @@ export const REASON_LABEL: Record<string, string> = {
 const WEIGHT_UNITS = ['bp', 'kDa'] as const;
 export { WEIGHT_UNITS };
 
+/** El motor clásico solo se validó con geles sintéticos y falla con fotos reales (VERIFICACION §8.2). */
+export function isClassic(modelName: string): boolean {
+  return modelName.startsWith('gelscope-classic');
+}
+
 /** Mensaje para la persona usuaria a partir de cualquier error (los de Gelscope ya vienen en español). */
 export function userMessage(err: unknown): string {
   if (err instanceof Error) {

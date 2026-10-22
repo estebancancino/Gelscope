@@ -1,5 +1,6 @@
 import { StepIndicator } from './components/widgets';
 import { useApp, type Route } from './context';
+import { isClassic } from './labels';
 import { Configuracion } from './views/Configuracion';
 import { Especificar } from './views/Especificar';
 import { Exportar } from './views/Exportar';
@@ -50,7 +51,7 @@ export function App() {
           title={health.state === 'ok' && health.info.warning ? health.info.warning : 'Comprobar conexión con el servidor'}
         >
           {health.state === 'ok' && health.info.status === 'degraded' && `⚠ Modelo no cargado · ${health.info.model.name}`}
-          {health.state === 'ok' && health.info.status !== 'degraded' && `● Servidor conectado · ${health.info.model.name}`}
+          {health.state === 'ok' && health.info.status !== 'degraded' && `● Servidor conectado · ${health.info.model.name}${isClassic(health.info.model.name) ? ' · ⚠ no apto para fotos reales' : ''}`}
           {health.state === 'checking' && '◌ Comprobando servidor…'}
           {health.state === 'error' && '✗ Sin conexión al servidor'}
         </button>

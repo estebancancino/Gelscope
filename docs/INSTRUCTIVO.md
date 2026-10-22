@@ -244,7 +244,7 @@ Con `GELSCOPE_HOME=/opt/gelscope` definido. Para comprobar la política de priva
 
 - **Hoy:** el motor por defecto es **clásico** (`gelscope-classic`): perfiles de intensidad por columnas y filas, detección de picos, ajuste log-lineal del peso contra el marcador.
   No requiere pesos. Se probó con geles **sintéticos** y, con fotos reales, **falla** (en 3 fotos halló 3, 10 y 4 carriles en geles de unos 13): **no lo use con geles reales**. Para trabajar con fotos configure `MODEL_PATH` (U-Net).
-  Si `MODEL_PATH` está definido y el modelo no carga, la API responde `degraded` en `/v1/health` (con un `warning`) y usa el motor clásico: revise los registros.
+  La barra superior de la app muestra «⚠ no apto para fotos reales» mientras el servidor use este motor. Si `MODEL_PATH` está definido y el modelo no carga, la API responde `degraded` en `/v1/health` (con un `warning`) y usa el motor clásico: revise los registros.
 - **U-Net (opcional):** arquitectura U-Net con encoder ResNet-18 (1 canal, 2 clases), inferencia por mosaicos de 1024 px con solape de 64 px.
   Se activa con `MODEL_PATH`. **No se incluyen pesos**: los de GelGenie (Hugging Face, usuario `mattaq`) hay que descargarlos. Se probaron con 3 fotos reales (carriles correctos, pero omite alguna banda saturada; ver `VERIFICACION_MVP.md` §8.2).
   Con la U-Net la escalera no siempre queda en el carril 1: si el marcador está en otro carril, cambie su tipo a «marcador» en Especificar o el peso molecular saldrá vacío.

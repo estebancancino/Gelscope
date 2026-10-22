@@ -26,6 +26,7 @@ export function Procesando() {
   const run = useCallback(
     async (mode: 'nuevo' | 'reenviar' | 'reanudar') => {
       setError(null);
+      finished.current = false; // un reintento vuelve a tener un trabajo que cancelar al salir
       if (mode === 'nuevo') {
         jobId.current = undefined;
         submitted.current = false;

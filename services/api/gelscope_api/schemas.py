@@ -45,9 +45,9 @@ class Marker(_Model):
 class Spec(_Model):
     crop: Box | None = None
     rotationDeg: float = Field(default=0, ge=-45, le=45)
-    laneCount: int | None = Field(default=None, ge=1)
-    laneSeparatorsX: list[int] | None = None
-    lanes: list[SpecLane] | None = None
+    laneCount: int | None = Field(default=None, ge=1, le=200)
+    laneSeparatorsX: list[int] | None = Field(default=None, max_length=200)
+    lanes: list[SpecLane] | None = Field(default=None, max_length=200)
     noiseZone: Box | None = None
     bandThreshold: float = Field(ge=0, le=1)
     questionableThreshold: float = Field(ge=0, le=1)
