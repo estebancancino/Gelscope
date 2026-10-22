@@ -311,6 +311,31 @@ export class LocalStore {
     });
   }
 
+  /**
+   * Conciliación al abrir la app: un cierre abrupto (corte de luz, kill, fallo del renderer) deja análisis en
+   * «processing» y trabajos en queued/running que nunca terminan. Los análisis vuelven a su estado según
+   * tengan resultado vigente, y los trabajos pasan a cancelled. Devuelve los jobId para cancelarlos en el servidor.
+   */
+  reconcileInterrupted(): { analyses: number; jobIds: string[] } {
+    return this.tx('conciliacion', () => {
+      const jobIds = (this.db.prepare("SELECT id FROM trabajo WHERE estado IN ('queued','running')").all() as Row[]).map(
+        (r) => r.id as string,
+      );
+      this.db
+        .prepare("UPDATE trabajo SET estado = 'cancelled', etapa = NULL, finalizado_en = ? WHERE estado IN ('queued','running')")
+        .run(this.iso());
+      const stuck = this.db.prepare("SELECT id FROM analisis WHERE estado = 'processing'").all() as Row[];
+      for (const a of stuck) {
+        const id = a.id as string;
+        const hasResult = this.db.prepare('SELECT 1 FROM resultado WHERE analisis_id = ? AND vigente = 1').get(id);
+        const next: AnalysisStatus = !hasResult ? 'draft' : this.pendingCount(id) > 0 ? 'results_pending_review' : 'reviewed';
+        this.db.prepare('UPDATE analisis SET estado = ? WHERE id = ?').run(next, id);
+        this.audit(id, null, 'reconcile', 'analisis', id, 'processing', next);
+      }
+      return { analyses: stuck.length, jobIds };
+    });
+  }
+
   /** Actualiza descripción y notas del análisis. */
   updateNotes(analysisId: string, patch: { description?: string; notes?: string }): void {
     const cur = this.requireAnalysis(analysisId);
@@ -468,6 +493,21 @@ export class LocalStore {
     });
   }
 
+  /** Dimensiones y cajas del resultado coherentes con la imagen del análisis (cajas finitas y dentro de ella). */
+  private static checkResultGeometry(result: AnalysisResult, width: number, height: number): void {
+    if (result.image?.width !== width || result.image?.height !== height) {
+      throw new ValidationError('Las dimensiones del resultado no coinciden con la imagen del análisis.');
+    }
+    const ok = (b: { x: number; y: number; width: number; height: number }): boolean =>
+      [b.x, b.y, b.width, b.height].every(Number.isFinite) && b.x >= 0 && b.y >= 0 && b.width >= 1 && b.height >= 1 &&
+      b.x + b.width <= width + 2 && b.y + b.height <= height + 2;
+    for (const lane of result.lanes) {
+      if (!ok(lane.box) || lane.bands.some((b) => !ok(b.box))) {
+        throw new ValidationError(`El carril ${lane.index} tiene cajas fuera de la imagen o no válidas.`);
+      }
+    }
+  }
+
   /**
    * saveResult (RF-18, RNF-FIA-01): guarda el resultado completo en una sola transacción.
    * Idempotente por jobId: repetirlo no duplica. Reemplaza el resultado vigente anterior.
@@ -476,7 +516,12 @@ export class LocalStore {
     this.requireAnalysis(analysisId);
     if (result.task !== 'full') throw new ValidationError('Solo se guardan resultados de un análisis completo.');
     if (!Array.isArray(result.lanes)) throw new ValidationError('El resultado no contiene carriles.');
+    const img = this.db.prepare('SELECT ancho_px, alto_px FROM imagen WHERE analisis_id = ?').get(analysisId) as Row | undefined;
+    if (img) LocalStore.checkResultGeometry(result, img.ancho_px as number, img.alto_px as number);
     return this.tx('resultado', () => {
+      // El trabajo debe pertenecer a este análisis: un resultado no se cuelga del trabajo de otro.
+      const owner = this.db.prepare('SELECT analisis_id FROM trabajo WHERE id = ?').get(result.jobId) as Row | undefined;
+      if (owner && owner.analisis_id !== analysisId) throw new ValidationError('El trabajo del resultado pertenece a otro análisis.');
       const existing = this.db.prepare('SELECT id FROM resultado WHERE trabajo_id = ?').get(result.jobId) as Row | undefined;
       if (existing) return { resultId: existing.id as number };
       const now = this.iso();

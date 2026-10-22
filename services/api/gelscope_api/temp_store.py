@@ -3,6 +3,10 @@ from __future__ import annotations
 
 import hashlib
 import shutil
+import threading
+import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import BinaryIO
 
@@ -25,10 +29,34 @@ def detect_format(head: bytes) -> str | None:
     return None
 
 
+class UploadInProgress(Exception):
+    """Ya hay una subida en curso con ese jobId."""
+
+
 class TempStore:
     def __init__(self, root: Path):
         self.root = root
         root.mkdir(parents=True, exist_ok=True)
+        self._reserved: set[str] = set()
+        self._lock = threading.Lock()
+
+    @contextmanager
+    def reserve(self, job_id: str) -> Iterator[None]:
+        """Reserva el jobId mientras se recibe y valida la subida: la purga de huérfanos no toca su
+        carpeta y una segunda subida con el mismo jobId no puede pisar `image.bin`."""
+        with self._lock:
+            if job_id in self._reserved:
+                raise UploadInProgress(job_id)
+            self._reserved.add(job_id)
+        try:
+            yield
+        finally:
+            with self._lock:
+                self._reserved.discard(job_id)
+
+    def is_reserved(self, job_id: str) -> bool:
+        with self._lock:
+            return job_id in self._reserved
 
     def job_dir(self, job_id: str) -> Path:
         return self.root / job_id
@@ -87,15 +115,28 @@ def purge_job(repo: JobsRepo, store: TempStore, job_id: str, target: str = "canc
 
 
 def purge_expired(repo: JobsRepo, store: TempStore, now: float,
-                  retain_seconds: int = 86400) -> int:
-    """purgeExpired: expira trabajos vencidos y barre carpetas huérfanas (RNF-SEG-02)."""
+                  retain_seconds: int = 86400, orphan_grace_seconds: float = 0) -> int:
+    """purgeExpired: expira trabajos vencidos y barre carpetas huérfanas (RNF-SEG-02).
+
+    Una carpeta sin fila puede ser una subida en curso: se respeta si está reservada en este
+    proceso o, con `orphan_grace_seconds` (p. ej. desde el CLI, otro proceso), si se modificó hace
+    menos de ese tiempo.
+    """
     n = 0
     for job in repo.list_expired(now):
         purge_job(repo, store, job.job_id, "expired")
         n += 1
     for name in store.job_dirs():
+        if store.is_reserved(name):
+            continue
         job = repo.get(name)
         if job is None or job.data_deleted:
+            if job is None and orphan_grace_seconds > 0:
+                try:
+                    if time.time() - store.job_dir(name).stat().st_mtime < orphan_grace_seconds:
+                        continue
+                except OSError:
+                    continue
             store.delete_job(name)
     repo.forget_before(now - retain_seconds)
     return n

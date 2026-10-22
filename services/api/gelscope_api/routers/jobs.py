@@ -25,7 +25,7 @@ from ..errors import (
 )
 from ..jobs_repo import Job, iso
 from ..schemas import JobMetadata, Spec
-from ..temp_store import purge_job
+from ..temp_store import UploadInProgress, purge_job
 
 router = APIRouter()
 log = logging.getLogger("gelscope.jobs")
@@ -88,6 +88,19 @@ async def submit_job(
     if pending >= st.settings.max_pending:
         raise ServiceUnavailable("La cola está llena", jobId, retry_after=30)
 
+    try:
+        reservation = st.store.reserve(jobId)
+    except UploadInProgress:
+        # el reintento del cliente (mismo jobId) recibe el 200 idempotente al terminar la primera
+        raise ServiceUnavailable("Hay otra subida en curso con el mismo jobId", jobId,
+                                 retry_after=1) from None
+    with reservation:
+        return await _receive_and_create(st, jobId, task, meta, parsed_spec, image)
+
+
+async def _receive_and_create(st, jobId: str, task: str, meta: JobMetadata,
+                              parsed_spec: Spec | None, image: UploadFile):
+    """Recibe la imagen, la valida y crea el trabajo (con el jobId reservado en el TempStore)."""
     sha, detected = await run_in_threadpool(
         st.store.save_upload, jobId, image.file, st.settings.max_image_bytes)
     if detected is None or detected != meta.format:

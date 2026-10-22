@@ -128,6 +128,21 @@ describe('checkHealth', () => {
   });
 });
 
+describe('errores sin problem+json (p. ej. Caddy)', () => {
+  it.each([
+    [413, ImageTooLargeError],
+    [415, UnsupportedMediaError],
+    [409, JobConflictError],
+    [422, InvalidSpecError],
+  ])('el estado %i se traduce a un error con nombre aunque el cuerpo sea texto', async (status, Ctor) => {
+    handler = (_q, res) => {
+      res.writeHead(status, { 'content-type': 'text/plain' });
+      res.end('request body too large');
+    };
+    await expect(client().c.submitJob(JOB, 'full', image, undefined, SPEC)).rejects.toBeInstanceOf(Ctor);
+  });
+});
+
 describe('submitJob (RF-06)', () => {
   it('envía multipart con jobId, task, metadata, spec e imagen', async () => {
     handler = (_q, res) => json(res, 202, accepted, { location: `/v1/jobs/${JOB}` });

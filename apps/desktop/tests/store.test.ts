@@ -132,6 +132,23 @@ describe('saveSpec y resultados obsoletos (RF-10, RF-17)', () => {
   });
 });
 
+describe('conciliación al iniciar (cierre abrupto)', () => {
+  it('devuelve a su estado los análisis «procesando» y cancela los trabajos no terminales', async () => {
+    const s = openStore();
+    const fresh = await newAnalysis(s); // sin resultado: vuelve a draft
+    s.recordJob({ jobId: JOB, analysisId: fresh.analysis.id, task: 'full', state: 'running', stage: 'bands' });
+    s.setStatus(fresh.analysis.id, 'processing');
+    const done = await newAnalysis(s); // con resultado vigente: vuelve a su estado de revisión
+    s.saveResult(done.analysis.id, makeResult('44444444-4444-4444-8444-444444444444'));
+    s.setStatus(done.analysis.id, 'processing');
+    const out = s.reconcileInterrupted();
+    expect(out).toEqual({ analyses: 2, jobIds: [JOB] });
+    expect(s.getAnalysis(fresh.analysis.id).analysis.status).toBe('draft');
+    expect(['results_pending_review', 'reviewed']).toContain(s.getAnalysis(done.analysis.id).analysis.status);
+    expect(s.reconcileInterrupted()).toEqual({ analyses: 0, jobIds: [] }); // idempotente
+  });
+});
+
 describe('saveResult transaccional (RF-18, RNF-FIA-01)', () => {
   it('guarda carriles, bandas y estado; getAnalysis los devuelve completos', async () => {
     const s = openStore();
@@ -175,6 +192,23 @@ describe('saveResult transaccional (RF-18, RNF-FIA-01)', () => {
     const d = s.getAnalysis(analysis.id);
     expect(d.result!.jobId).toBe('22222222-2222-4222-8222-222222222222');
     expect(d.result!.lanes).toHaveLength(1);
+  });
+
+  it('rechaza resultados con otra imagen, cajas fuera de ella o el trabajo de otro análisis', async () => {
+    const s = openStore();
+    const { analysis } = await newAnalysis(s);
+    expect(() => s.saveResult(analysis.id, makeResult(undefined, { width: 999, height: 300 }))).toThrow(ValidationError);
+    const outside = makeResult();
+    outside.lanes[0].box.x = 395; // 395 + 100 > 400
+    expect(() => s.saveResult(analysis.id, outside)).toThrow(/cajas/);
+    const nan = makeResult();
+    nan.lanes[0].bands[0].box.width = Number.NaN;
+    expect(() => s.saveResult(analysis.id, nan)).toThrow(ValidationError);
+    for (const t of ['resultado', 'carril', 'banda']) expect(count(s, t)).toBe(0);
+    // el trabajo es de otro análisis
+    const other = await newAnalysis(s);
+    s.recordJob({ jobId: JOB, analysisId: other.analysis.id, task: 'full', state: 'running' });
+    expect(() => s.saveResult(analysis.id, makeResult(JOB))).toThrow(/otro análisis/);
   });
 
   it('si algo falla a mitad del guardado, no queda nada a medias', async () => {

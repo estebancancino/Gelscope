@@ -27,6 +27,8 @@ class JobRunner:
         self.clock, self.purge_interval = clock, purge_interval
         self._wake: asyncio.Event | None = None
         self._tasks: list[asyncio.Task] = []
+        self._inflight: asyncio.Future | None = None
+        self._current: str | None = None
 
     # --- ciclo de vida -------------------------------------------------
     def recover(self) -> None:
@@ -45,13 +47,23 @@ class JobRunner:
         self._tasks = [asyncio.create_task(self._loop()), asyncio.create_task(self._purge_loop())]
         self._wake.set()  # retoma los trabajos queued
 
-    async def stop(self) -> None:
+    async def stop(self, timeout: float = 10.0) -> None:
+        """Detiene los bucles y espera al hilo del motor: se pide cancelar el trabajo en curso (el
+        motor lo revisa entre etapas y mosaicos) para no cerrar la base con el hilo vivo."""
         for t in self._tasks:
             t.cancel()
         for t in self._tasks:
             with contextlib.suppress(asyncio.CancelledError, Exception):
                 await t
         self._tasks = []
+        fut, jid = self._inflight, self._current
+        if fut is not None and not fut.done():
+            if jid:
+                with contextlib.suppress(Exception):
+                    self.repo.apply_delete(jid, "cancelled")
+            _, pending = await asyncio.wait({fut}, timeout=timeout)
+            if pending:
+                log.warning("el motor no terminó en %.0f s al cerrar", timeout)
 
     def wake(self) -> None:
         if self._wake is not None:
@@ -72,7 +84,11 @@ class JobRunner:
                     with contextlib.suppress(TimeoutError):
                         await asyncio.wait_for(self._wake.wait(), timeout=1.0)
                 else:
-                    await asyncio.to_thread(self.run_job, job)
+                    fut = asyncio.ensure_future(asyncio.to_thread(self.run_job, job))
+                    self._inflight, self._current = fut, job.job_id
+                    # shield: si se cancela el bucle (cierre), el hilo sigue y stop() lo espera
+                    await asyncio.shield(fut)
+                    self._inflight = self._current = None
                 delay = 1.0
             except Exception:  # noqa: BLE001 - CancelledError no es Exception
                 log.exception("fallo en el bucle del ejecutor; se reintenta en %.0f s", delay)

@@ -165,7 +165,7 @@ def cmd_purge(args: argparse.Namespace) -> int:
     repo, store = _writable(args)
     try:
         if args.expired:
-            n = purge_expired(repo, store, time.time())
+            n = purge_expired(repo, store, time.time(), orphan_grace_seconds=120)
             left = store.job_dirs()
             print(f"Trabajos expirados purgados: {n}. Carpetas restantes en tmp/: {len(left)}.")
             return EXIT_OK

@@ -10,6 +10,11 @@ import { LocalStore } from './m3/store';
 async function main(): Promise<void> {
   // Carpeta de datos alternativa (pruebas E2E y uso portátil).
   if (process.env['GELSCOPE_DATA_DIR']) app.setPath('userData', process.env['GELSCOPE_DATA_DIR']);
+  // Una sola instancia por carpeta de datos: dos instancias se pisarían la limpieza de imágenes y la conciliación.
+  if (!app.requestSingleInstanceLock()) {
+    app.quit();
+    return;
+  }
   await app.whenReady();
   const dataDir = app.getPath('userData');
   const logger = createLogger({ logsDir: join(dataDir, 'logs'), module: 'main' });
@@ -22,6 +27,12 @@ async function main(): Promise<void> {
     clientVersion: app.getVersion(),
     logger: logger.child('m1'),
   });
+  // Conciliación: lo que quedó «procesando» por un cierre abrupto vuelve a su estado y se cancela en el servidor.
+  const stale = store.reconcileInterrupted();
+  if (stale.analyses || stale.jobIds.length) logger.warn('conciliación al iniciar', { analyses: stale.analyses, jobs: stale.jobIds.length });
+  for (const id of stale.jobIds) {
+    void api.cancelJob(id).catch((e) => logger.warn('no se pudo cancelar el trabajo remoto huérfano', { jobId: id, error: e }));
+  }
   const handlers = createHandlers({
     store,
     api,
@@ -65,7 +76,11 @@ async function main(): Promise<void> {
   });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (e) => e.preventDefault());
-  const devUrl = process.env['ELECTRON_RENDERER_URL'];
+  const devUrl = app.isPackaged ? undefined : process.env['ELECTRON_RENDERER_URL']; // solo en desarrollo
+  app.on('second-instance', () => {
+    if (win.isMinimized()) win.restore();
+    win.focus();
+  });
   if (devUrl) await win.loadURL(devUrl);
   else await win.loadFile(join(__dirname, '../renderer/index.html'));
 
@@ -77,5 +92,7 @@ async function main(): Promise<void> {
 
 main().catch((e) => {
   console.error(e);
+  // Sin este aviso la app «no abre» sin explicación (p. ej. base de datos corrupta o migración fallida).
+  dialog.showErrorBox('Gelscope no pudo iniciar', e instanceof Error ? e.message : String(e));
   app.exit(1);
 });

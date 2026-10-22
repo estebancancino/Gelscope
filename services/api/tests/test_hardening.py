@@ -167,3 +167,66 @@ def test_el_bucle_del_ejecutor_sobrevive_a_un_error_transitorio_de_sqlite(make_c
     assert calls["n"] >= 3 and runner.alive  # reintentó tras el error y sigue vivo
     assert c.get("/v1/health").json()["status"] == "ok"
     _ = wait_state  # el flujo completo de trabajos ya está cubierto en test_api.py
+
+
+def test_purga_de_huerfanos_respeta_la_subida_en_curso(tmp_path):
+    from gelscope_api.jobs_repo import JobsRepo
+    from gelscope_api.temp_store import TempStore, UploadInProgress, purge_expired
+    now = time_now = __import__("time").time()
+    repo, store = JobsRepo(tmp_path / "j.db", lambda: now), TempStore(tmp_path / "tmp")
+    job = "5b8f3c2e-0000-4000-8000-0000000000aa"
+    with store.reserve(job):
+        store.job_dir(job).mkdir()
+        (store.job_dir(job) / "image.bin").write_bytes(b"x")
+        with pytest.raises(UploadInProgress):  # una segunda subida con el mismo jobId no pisa la primera
+            with store.reserve(job):
+                pass
+        purge_expired(repo, store, time_now)
+        assert store.job_dir(job).exists()  # reservada: no se barre
+    purge_expired(repo, store, time_now)
+    assert not store.job_dir(job).exists()  # liberada y sin fila: huérfana
+
+
+def test_purga_con_gracia_no_borra_carpetas_recientes(tmp_path):
+    import time
+
+    from gelscope_api.jobs_repo import JobsRepo
+    from gelscope_api.temp_store import TempStore, purge_expired
+    repo, store = JobsRepo(tmp_path / "j.db", time.time), TempStore(tmp_path / "tmp")
+    store.job_dir("reciente").mkdir()
+    purge_expired(repo, store, time.time(), orphan_grace_seconds=120)  # el CLI corre en otro proceso
+    assert store.job_dir("reciente").exists()
+    purge_expired(repo, store, time.time())
+    assert not store.job_dir("reciente").exists()
+
+
+def test_cerrar_la_api_espera_al_hilo_del_motor_y_lo_cancela(tmp_path):
+    import threading
+    import time
+
+    from conftest import form, png_bytes
+
+    from gelscope_api.engine.base import Engine, JobCancelled
+
+    started, finished = threading.Event(), threading.Event()
+
+    class Slow(Engine):
+        name, version, loaded = "lento", "0", True
+
+        def analyze(self, image, spec, task, on_progress, is_cancelled):
+            started.set()
+            for _ in range(200):
+                if is_cancelled():
+                    finished.set()
+                    raise JobCancelled
+                time.sleep(0.05)
+            finished.set()
+            raise AssertionError("no se canceló")
+
+    s = Settings(home=tmp_path / "h", purge_interval_seconds=3600)
+    with TestClient(create_app(s, Slow())) as c:
+        _, kw = form(png_bytes(3))
+        assert c.post("/v1/jobs", **kw).status_code == 202
+        assert started.wait(5)
+    # al salir del contexto (lifespan) el hilo ya terminó: no queda vivo con la base cerrada
+    assert finished.is_set()

@@ -61,6 +61,14 @@ const PROBLEM_ERRORS: Record<string, ErrorCtor> = {
   service_unavailable: ServiceUnavailableError,
 };
 
+/** Respuestas sin problem+json (p. ej. el 413 de Caddy, que responde texto): se traducen por estado HTTP. */
+const STATUS_ERRORS: Record<number, ErrorCtor> = {
+  409: JobConflictError,
+  413: ImageTooLargeError,
+  415: UnsupportedMediaError,
+  422: InvalidSpecError,
+};
+
 const MIME = { tiff: 'image/tiff', png: 'image/png', jpeg: 'image/jpeg' } as const;
 
 const RETRYABLE_STATUS = new Set([502, 503, 504]);
@@ -161,6 +169,8 @@ export class ApiClient {
     const Ctor = problem.code ? PROBLEM_ERRORS[problem.code] : undefined;
     if (Ctor) return new Ctor(problem.detail || undefined, details);
     if (res.status === 503) return new ServiceUnavailableError(undefined, details);
+    const ByStatus = STATUS_ERRORS[res.status];
+    if (ByStatus) return new ByStatus(undefined, details);
     return new InvalidResponseError(`El servidor respondió con el estado ${res.status}.`, details);
   }
 
