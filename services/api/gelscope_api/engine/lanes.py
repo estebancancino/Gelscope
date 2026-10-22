@@ -24,6 +24,7 @@ MIN_PITCH_FRAC = 0.025  # paso mínimo entre carriles, como fracción del ancho 
 MAX_PITCH_FRAC = 0.2
 MIN_PITCH_OVER_BAND = 1.05  # el paso es al menos 1,05 veces el ancho mediano de las bandas
 BAND_FILL_MIN = 0.5  # por debajo de esta fracción banda/carril el paso puede ser un múltiplo del real
+MIN_INTERVALS_FOR_GAPS = 4  # intervalos iguales al paso desde los que no se sospecha de carriles vacíos
 BAND_FILL_TYPICAL = 0.75  # fracción típica del carril que ocupa una banda
 SNAP_MAX = 0.2 # los pocillos solo afinan la fase de las bandas si quedan a menos de 0,2 pasos
 
@@ -131,7 +132,7 @@ def estimate_pitch(centers: list[float], image_width: int, band_width: float = 0
     hi = min(0.5 * image_width, max(MAX_PITCH_FRAC * image_width, 4 * band_width))
     best_p, best_score = None, np.inf
     fits: list[tuple[float, float]] = []  # (paso, error relativo)
-    for p in np.arange(max(lo, 8), hi, 1.0):
+    for p in np.arange(max(lo, 8), hi + 1.0, 1.0):
         k = np.maximum(np.round(d / p), 1)
         err = float(np.mean(np.abs(d - k * p) / p))  # error relativo al paso
         fits.append((float(p), err))
@@ -140,6 +141,10 @@ def estimate_pitch(centers: list[float], image_width: int, band_width: float = 0
         if score < best_score:
             best_p, best_score = float(p), score
     if best_p is None or band_width <= 0 or band_width / best_p >= BAND_FILL_MIN:
+        return best_p
+    # con ≥4 intervalos y todos iguales al paso no hay huecos: que cada otro carril quede vacío
+    # a lo largo de todo el gel es mucho menos plausible que bandas angostas
+    if len(d) >= MIN_INTERVALS_FOR_GAPS and bool(np.all(np.round(d / best_p) == 1)):
         return best_p
     # Un paso con bandas muy angostas para su carril puede ser un múltiplo del real (carriles
     # alternos vacíos): entre los pasos con error casi igual se toma el que da a la banda un
@@ -289,11 +294,14 @@ def merge_split_bands(comps: list[Component]) -> list[Component]:
     return out
 
 
-def drop_well_row(lanes: list[list[Component]], min_lanes: int = 6, frac: float = 0.6) -> list[list[Component]]:
+def drop_well_row(lanes: list[list[Component]], gel_top: float, max_below_top: float,
+                  min_lanes: int = 6, frac: float = 0.6) -> list[list[Component]]:
     """Quita la fila de pocillos si la máscara también la marcó como bandas (p. ej. ranuras muy claras).
 
     Se considera fila de pocillos la más alta cuando aparece, casi a la misma altura, en al menos
-    `frac` de los carriles con bandas (y en `min_lanes` o más) y está por encima de todo lo demás.
+    `frac` de los carriles con bandas (y en `min_lanes` o más), está por encima de todo lo demás y
+    queda a no más de `max_below_top` px del borde superior del gel (`gel_top`). Sin esta última
+    condición se borrarían bandas reales alineadas (p. ej. un mismo amplicón en todos los carriles).
     """
     tops = [(i, min(lane, key=lambda m: m.y0)) for i, lane in enumerate(lanes) if lane]
     if len(tops) < min_lanes:
@@ -305,6 +313,8 @@ def drop_well_row(lanes: list[list[Component]], min_lanes: int = 6, frac: float 
         return lanes
     # debe ser realmente la fila más alta de todo el gel
     if any(m.y0 < med - 25 for lane in lanes for m in lane):
+        return lanes
+    if med - gel_top > max_below_top:  # lejos del borde del gel: son bandas, no pocillos
         return lanes
     out = []
     for i, lane in enumerate(lanes):

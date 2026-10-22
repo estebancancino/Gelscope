@@ -59,15 +59,41 @@ class JobRunner:
 
     # --- bucles ----------------------------------------------------------
     async def _loop(self) -> None:
+        """Toma trabajos uno a uno. Un fallo transitorio (p. ej. `database is locked`) no mata el
+        bucle: se registra, se marca como fallido lo que haya quedado en `running` y se reintenta
+        con espera creciente (si no, la cola quedaría detenida con /health en ok)."""
         assert self._wake is not None
+        delay = 1.0
         while True:
-            job = self.repo.claim_next()
-            if job is None:
-                self._wake.clear()
-                with contextlib.suppress(TimeoutError):
-                    await asyncio.wait_for(self._wake.wait(), timeout=1.0)
-                continue
-            await asyncio.to_thread(self.run_job, job)
+            try:
+                job = self.repo.claim_next()
+                if job is None:
+                    self._wake.clear()
+                    with contextlib.suppress(TimeoutError):
+                        await asyncio.wait_for(self._wake.wait(), timeout=1.0)
+                else:
+                    await asyncio.to_thread(self.run_job, job)
+                delay = 1.0
+            except Exception:  # noqa: BLE001 - CancelledError no es Exception
+                log.exception("fallo en el bucle del ejecutor; se reintenta en %.0f s", delay)
+                await asyncio.sleep(delay)
+                delay = min(delay * 2, 30.0)
+                await asyncio.to_thread(self._fail_stuck)
+
+    def _fail_stuck(self) -> None:
+        """Marca como failed lo que quedó en running tras un error del ejecutor (sin hilo vivo)."""
+        try:
+            err = ModelError("El análisis se interrumpió por un error interno").problem()
+            for job_id in self.repo.fail_running(err):
+                self.store.delete_job(job_id)
+                log.warning("trabajo en ejecución marcado como failed", extra=_extra(job_id))
+        except Exception:  # noqa: BLE001
+            log.exception("no se pudo limpiar el trabajo interrumpido")
+
+    @property
+    def alive(self) -> bool:
+        """El bucle principal sigue en marcha (para /v1/health)."""
+        return bool(self._tasks) and not self._tasks[0].done()
 
     async def _purge_loop(self) -> None:
         while True:

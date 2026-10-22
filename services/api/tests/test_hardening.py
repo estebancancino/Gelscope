@@ -142,3 +142,28 @@ def test_separadores_duplicados_no_crean_carriles_de_ancho_cero():
     spec = Spec(bandThreshold=0.5, questionableThreshold=0.7, laneSeparatorsX=[900, 300, 300])
     lanes = raw_lanes_from_mask(prob, spec, 0, 0)
     assert all(ln.x1 > ln.x0 for ln in lanes) and len(lanes) == 3
+
+
+def test_el_bucle_del_ejecutor_sobrevive_a_un_error_transitorio_de_sqlite(make_client, monkeypatch):
+    import sqlite3
+    import time
+
+    from conftest import wait_state
+    c = make_client()
+    runner = c.app.state.runner
+    real = c.app.state.repo.claim_next
+    calls = {"n": 0}
+
+    def flaky():
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise sqlite3.OperationalError("database is locked")
+        return real()
+
+    monkeypatch.setattr(c.app.state.repo, "claim_next", flaky)
+    deadline = time.time() + 6
+    while calls["n"] < 3 and time.time() < deadline:
+        time.sleep(0.1)
+    assert calls["n"] >= 3 and runner.alive  # reintentó tras el error y sigue vivo
+    assert c.get("/v1/health").json()["status"] == "ok"
+    _ = wait_state  # el flujo completo de trabajos ya está cubierto en test_api.py

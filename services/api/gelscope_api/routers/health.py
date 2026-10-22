@@ -16,6 +16,9 @@ def check_health(request: Request) -> dict:
         raise ServiceUnavailable("El modelo no está cargado", retry_after=30)
     pending, running = st.repo.counts()
     issue = getattr(st, "engine_issue", None)
+    runner = getattr(st, "runner", None)
+    if runner is not None and not runner.alive:
+        issue = "El ejecutor de trabajos no está activo; los análisis no avanzan"
     body = {
         "status": "degraded" if issue else "ok",
         "apiVersion": st.settings.api_version,

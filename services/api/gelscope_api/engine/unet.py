@@ -24,6 +24,7 @@ from .tiling import predict_tiled
 
 Predictor = Callable[[np.ndarray], np.ndarray]
 MASK_THRESHOLD = 0.5
+WELL_ROW_MAX_FRAC = 0.08  # los pocillos quedan a menos de esta fracción de la altura del borde
 
 
 def extract_state_dict(state: object) -> dict:
@@ -130,7 +131,9 @@ def raw_lanes_from_mask(prob: np.ndarray, spec: Spec | None, ox: int, oy: int,
         edges = [max(0.0, grid.edges[0]), *grid.edges[1:-1], min(float(w), grid.edges[-1])]
         by_lane = lanes_mod.assign_to_grid(comps, grid)
     by_lane = [lanes_mod.merge_split_bands(x) for x in by_lane]
-    by_lane = lanes_mod.drop_well_row(by_lane)
+    if gray is not None:  # sin la imagen no hay forma de saber si la fila está en el borde del gel
+        top = lanes_mod.gel_top_row(gray)
+        by_lane = lanes_mod.drop_well_row(by_lane, top, WELL_ROW_MAX_FRAC * h)
 
     lanes = []
     spans = list(zip(edges, edges[1:], strict=False))

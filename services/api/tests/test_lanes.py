@@ -54,15 +54,15 @@ def _lanes_with_top_row(n, top_y=50):
 
 
 def test_drop_well_row_quita_la_fila_alineada_mas_alta():
-    out = L.drop_well_row(_lanes_with_top_row(8))
+    out = L.drop_well_row(_lanes_with_top_row(8), gel_top=30, max_below_top=90)
     assert all(len(lane) == 1 and lane[0].y0 == 300 for lane in out)
 
 
 def test_drop_well_row_no_toca_geles_con_pocas_bandas_ni_filas_no_alineadas():
-    assert L.drop_well_row(_lanes_with_top_row(4)) == _lanes_with_top_row(4)  # menos de 6 carriles
+    assert L.drop_well_row(_lanes_with_top_row(4), 30, 90) == _lanes_with_top_row(4)  # menos de 6 carriles
     lanes = _lanes_with_top_row(8)
     lanes[3] = [comp(300, 380, 10, 22)] + lanes[3]  # hay algo más alto: no es la fila de pocillos
-    assert L.drop_well_row(lanes) == lanes
+    assert L.drop_well_row(lanes, 30, 90) == lanes
 
 
 def _synthetic_gel(width=1500, height=600, n_lanes=10, pitch=120, first=180, bands=None):
@@ -148,3 +148,35 @@ def test_los_pocillos_afinan_la_fase_solo_si_coinciden_con_las_bandas():
     gray2[:260] = wells2[:260]
     sin = L.build_grid(L.components_from_mask(prob2), gray2, gray2.shape[1], wells_gray=gray2)
     assert sin.source == "bandas"
+
+
+def _gel_with_aligned_bands(n=10, y=300, pitch=120, first=180):
+    gray, prob = _synthetic_gel(bands={k: [y] for k in range(n)}, n_lanes=n, pitch=pitch, first=first,
+                                width=first + pitch * n + 120)
+    return gray, prob
+
+
+def test_drop_well_row_exige_estar_cerca_del_borde_del_gel():
+    lanes = _lanes_with_top_row(8, top_y=300)
+    # las bandas alineadas a 300 px del borde del gel son bandas reales (mismo amplicón en todos)
+    assert L.drop_well_row(lanes, gel_top=50, max_below_top=90) == lanes
+    # pegadas al borde son pocillos
+    near = L.drop_well_row(_lanes_with_top_row(8, top_y=60), gel_top=50, max_below_top=90)
+    assert all(len(x) == 1 for x in near)
+
+
+def test_amplicones_alineados_en_todos_los_carriles_no_se_pierden():
+    from gelscope_api.engine.unet import raw_lanes_from_mask
+    gray, prob = _gel_with_aligned_bands()
+    lanes = raw_lanes_from_mask(prob, None, 0, 0, gray=gray)
+    assert [len(x.bands) for x in lanes].count(1) == 10
+
+
+def test_estimate_pitch_con_bandas_angostas_y_todos_los_carriles_ocupados():
+    centers = [180 + 120 * k for k in range(10)]
+    for bw in (40, 50, 60):
+        assert L.estimate_pitch(centers, 1500, band_width=bw) == pytest.approx(120, abs=3)
+
+
+def test_estimate_pitch_considera_el_tope_inclusive_con_dos_carriles():
+    assert L.estimate_pitch([100, 300], 400, band_width=140) == pytest.approx(200, abs=2)
