@@ -274,8 +274,8 @@ docs/            SRS, contrato de funciones, openapi.yaml, esquema SQL, DECISION
 ```bash
 npm install                       # raíz
 npm run lint                      # eslint + ruff
-npm run test:api                  # pytest (136 pruebas)
-npm test -w apps/desktop          # Vitest (136 pruebas, incluye integración con la API real)
+npm run test:api                  # pytest (139 pruebas)
+npm test -w apps/desktop          # Vitest (137 pruebas, incluye integración con la API real)
 npm run test:e2e -w apps/desktop  # Playwright en Electron real (recompila y restaura better-sqlite3)
 npm run dev:api                   # API con recarga en :8000
 npm run dev -w apps/desktop       # app en desarrollo

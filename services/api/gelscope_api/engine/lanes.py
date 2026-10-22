@@ -262,6 +262,37 @@ def build_grid(
     return LaneGrid(grid, pitch, edges, source)
 
 
+def _grid_from_centers(centers: list[float], pitch: float, source: str) -> LaneGrid:
+    edges = [centers[0] - pitch / 2] + [(a + b) / 2 for a, b in zip(centers, centers[1:], strict=False)]
+    edges.append(centers[-1] + pitch / 2)
+    return LaneGrid(centers, pitch, edges, source)
+
+
+def with_lane_count(grid: LaneGrid, comps: list[Component], n: int, image_width: int) -> LaneGrid:
+    """Ajusta la rejilla a exactamente `n` carriles (guía «Esperados» del analista, RF-11).
+
+    Con carriles de más se conserva la ventana de `n` consecutivos que cubre más área de bandas;
+    con carriles de menos se añaden en el extremo con más espacio en la imagen, al mismo paso.
+    """
+    centers = list(grid.centers)
+    if n < 1 or len(centers) == n:
+        return grid
+    if len(centers) > n:
+        def covered(start: int) -> float:
+            lo, hi = grid.edges[start], grid.edges[start + n]
+            return sum(c.area for c in comps if lo <= c.cx < hi)
+        best = max(range(len(centers) - n + 1), key=lambda s: (covered(s), -abs(s - (len(centers) - n) / 2)))
+        centers = centers[best:best + n]
+    else:
+        while len(centers) < n:
+            left_room, right_room = centers[0], image_width - centers[-1]
+            if left_room >= right_room:
+                centers.insert(0, centers[0] - grid.pitch)
+            else:
+                centers.append(centers[-1] + grid.pitch)
+    return _grid_from_centers(centers, grid.pitch, grid.source)
+
+
 def gel_top_row(gray: np.ndarray) -> int:
     """Primera fila donde empieza el gel (la media de fila supera claramente al fondo)."""
     rows = ndimage.uniform_filter1d(gray.mean(axis=1), 9)

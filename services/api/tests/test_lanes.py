@@ -3,6 +3,7 @@ import numpy as np
 import pytest
 
 from gelscope_api.engine import lanes as L
+from gelscope_api.schemas import Spec
 
 
 def comp(x0, x1, y0=100, y1=110, area=None, conf=0.9):
@@ -180,3 +181,26 @@ def test_estimate_pitch_con_bandas_angostas_y_todos_los_carriles_ocupados():
 
 def test_estimate_pitch_considera_el_tope_inclusive_con_dos_carriles():
     assert L.estimate_pitch([100, 300], 400, band_width=140) == pytest.approx(200, abs=2)
+
+
+def test_with_lane_count_recorta_a_la_ventana_con_mas_bandas_y_extiende_en_el_lado_libre():
+    gray, prob = _synthetic_gel(bands={2: [300], 3: [320], 4: [310, 400], 6: [350]})
+    comps = L.components_from_mask(prob)
+    grid = L.build_grid(comps, gray, gray.shape[1])
+    assert len(grid.centers) == 10
+    four = L.with_lane_count(grid, comps, 4, gray.shape[1])
+    assert len(four.centers) == 4 and len(four.edges) == 5
+    assert four.centers[0] <= grid.centers[4] <= four.centers[-1]  # incluye el carril con más bandas
+    twelve = L.with_lane_count(grid, comps, 12, gray.shape[1])
+    assert len(twelve.centers) == 12
+    assert all(b - a == pytest.approx(grid.pitch) for a, b in zip(twelve.centers, twelve.centers[1:], strict=False))
+    assert L.with_lane_count(grid, comps, 10, gray.shape[1]) is grid
+
+
+def test_unet_respeta_lane_count_de_la_spec():
+    from gelscope_api.engine.unet import raw_lanes_from_mask
+    gray, prob = _synthetic_gel(bands={2: [300], 3: [320], 4: [310, 400], 6: [350]})
+    spec = Spec(bandThreshold=0.5, questionableThreshold=0.7, laneCount=5)
+    lanes = raw_lanes_from_mask(prob, spec, 0, 0, gray=gray)
+    assert len(lanes) == 5 and sum(len(x.bands) for x in lanes) >= 4
+    assert lanes[0].x0 < lanes[0].x1 <= lanes[1].x0 + 1

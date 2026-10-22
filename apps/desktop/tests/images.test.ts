@@ -9,7 +9,7 @@ import {
   NotFoundError,
   UnsupportedFormatError,
 } from '../src/shared/errors';
-import { createReducedCopy, detectFormat, importImage, validateImage } from '../src/main/m3/images';
+import { createReducedCopy, detectFormat, importImage, renderPng8, validateImage } from '../src/main/m3/images';
 import { cleanupTmp, gradient16, tmpDir, writeJpeg, writePng, writeTiff16 } from './helpers';
 
 afterAll(cleanupTmp);
@@ -70,6 +70,19 @@ describe('validateImage', () => {
 
   it('informa cuando el archivo no existe', async () => {
     await expect(validateImage(join(tmpDir(), 'no-existe.png'))).rejects.toBeInstanceOf(NotFoundError);
+  });
+});
+
+describe('vista previa de TIFF de menos de 16 bits', () => {
+  it('un TIFF de 12 bits en uint16 se escala por su profundidad real, no queda negro', async () => {
+    const p = join(tmpDir(), 'gel12.tif');
+    const g = new Uint16Array(300 * 200);
+    for (let y = 0; y < 200; y++) for (let x = 0; x < 300; x++) g[y * 300 + x] = Math.round((x / 299) * 4095);
+    writeTiff16(p, 300, 200, g);
+    const dest = join(tmpDir(), 'gel12-preview.png');
+    await renderPng8(p, 300, dest);
+    const stats = await sharp(dest).stats();
+    expect(stats.channels[0].max).toBeGreaterThan(250); // con `>> 8` el máximo habría sido 15
   });
 });
 

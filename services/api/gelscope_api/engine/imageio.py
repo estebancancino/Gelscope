@@ -98,10 +98,13 @@ def load_gray(path: Path) -> GrayImage:
             fmt = detect_format(fh.read(16))
         if fmt == "tiff":
             import tifffile
-            raw = _to_gray(tifffile.imread(path, key=0))  # solo la primera página
+            arr = tifffile.imread(path, key=0)  # solo la primera página
+            src_dtype = arr.dtype
+            raw = _to_gray(arr)
         elif fmt in ("png", "jpeg"):
             with Image.open(path) as im:
                 raw = np.array(im if im.mode in ("I;16", "I", "F", "L") else im.convert("L"))
+                src_dtype = raw.dtype
         else:
             raise EngineError("Formato de imagen no reconocido")
     except EngineError:
@@ -110,13 +113,18 @@ def load_gray(path: Path) -> GrayImage:
         raise EngineError("No se pudo leer la imagen") from exc
     if raw.ndim != 2 or raw.size == 0:
         raise EngineError("La imagen no tiene dimensiones válidas")
+    if raw.dtype.kind == "f" and not np.isfinite(raw).all():
+        raise EngineError("La imagen contiene valores no válidos (NaN o infinito)")
     top = float(raw.max())
     saturated = float((raw >= top).mean()) if top > 0 else 0.0
-    if raw.dtype == np.uint8:
-        scale = 255.0
-    elif raw.dtype == np.uint16:
-        scale = 65535.0
-    else:  # int32/float: se normaliza por rango
+    if src_dtype.kind == "u":
+        # Enteros sin signo: escala de la profundidad real (8, 10, 12, 14 o 16 bits). Un TIFF de
+        # 12 bits guardado en uint16 no debe quedar en [0, 0,06]; un RGB de 8 bits tampoco se
+        # estira por rango (la mezcla de canales es float32 pero la escala es la del origen).
+        scale = next((float(2**b - 1) for b in (8, 10, 12, 14, 16) if top <= 2**b - 1), 65535.0)
+        if top <= 0:
+            scale = 1.0
+    else:  # int con signo o float: se normaliza por rango
         raw = raw.astype(np.float32)
         raw = raw - raw.min()
         scale = float(raw.max()) or 1.0

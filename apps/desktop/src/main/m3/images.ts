@@ -111,8 +111,12 @@ export async function renderPng8Buffer(src: string, maxSide: number): Promise<Bu
       .raw({ depth: 'ushort' })
       .toBuffer({ resolveWithObject: true });
     const u16 = new Uint16Array(data.buffer, data.byteOffset, data.byteLength / 2);
+    // Escala por la profundidad real (8/10/12/14/16 bits), igual que la API: un TIFF de 12 bits en uint16 no queda negro.
+    let top = 0;
+    for (let i = 0; i < u16.length; i++) if (u16[i] > top) top = u16[i];
+    const full = [255, 1023, 4095, 16383, 65535].find((m) => top <= m) ?? 65535;
     const out = Buffer.alloc(u16.length);
-    for (let i = 0; i < u16.length; i++) out[i] = u16[i] >> 8;
+    for (let i = 0; i < u16.length; i++) out[i] = Math.min(255, Math.round((u16[i] * 255) / full));
     return sharp(out, { raw: { width: info.width, height: info.height, channels: 1 } }).png().toBuffer();
   }
   return base().png().toBuffer();

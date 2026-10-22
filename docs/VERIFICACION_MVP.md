@@ -11,10 +11,10 @@ este entorno · ❌ no verificado / pendiente.
 
 | Suite | Comando | Resultado |
 |---|---|---|
-| API (Python) | `npm run test:api` | **136 pruebas, todas pasan** |
-| Escritorio (Vitest, incluye la integración M1 ↔ API real) | `npm test -w apps/desktop` | **136 pruebas, todas pasan** |
+| API (Python) | `npm run test:api` | **139 pruebas, todas pasan** |
+| Escritorio (Vitest, incluye la integración M1 ↔ API real) | `npm test -w apps/desktop` | **137 pruebas, todas pasan** |
 | E2E (Playwright, Electron real + API real) | `npm run test:e2e -w apps/desktop` | **3 pruebas, pasan** (≈ 30 s; ejecutado el 22/10/2026 sobre HEAD tras D-76) |
-| E2E sobre la app **empaquetada** | `GELSCOPE_EXE=…\release\win-unpacked\Gelscope.exe npx playwright test` | **3 pruebas, pasan** (instalador regenerado y ejecutado el 22/10/2026 sobre HEAD tras D-76; antes era del 16/10) |
+| E2E sobre la app **empaquetada** | `GELSCOPE_EXE=…\release\win-unpacked\Gelscope.exe npx playwright test` | **3 pruebas, pasan** (el 22/10/2026 pasó con el instalador compilado tras D-76; el compilado tras D-77 **no se pudo ejecutar**: Windows (directiva de Device Guard de este equipo) bloqueó el `Gelscope.exe` sin firmar, así que esa última compilación no tiene E2E empaquetado; antes la evidencia era del 16/10) |
 | Linters | `npm run lint` (eslint, tsc aparte, ruff) | sin errores |
 
 Entorno de las pruebas: Windows 11 Home (10.0.26200), Intel Core i7-11800H (16 hilos), 15,8 GB de RAM, Node 24, Python 3.12.
@@ -65,7 +65,7 @@ Tres repeticiones.
 | RF-08 Detectar carriles | 🟡 | Geles sintéticos: `test_engine.py`, `test_lanes.py`; E2E. **Geles reales:** el motor clásico falla (§8.2); `UNetEngine` + rejilla acierta el número de carriles en las 3 fotos probadas (sin referencia formal). |
 | RF-09 Clasificar carriles | 🟡 | **En Resultados no se puede reclasificar un carril automático** (solo desde Especificar y reprocesando). Motor respeta `spec.lanes`; UI permite cambiar el tipo (E2E lee el tipo del carril 1). Solo sintético; con la U-Net la escalera de las fotos reales no estaba en el carril 1 (§8.2). |
 | RF-10 Ajustar especificación | 🟡 | E2E: arrastre de separadores, agregar/quitar, umbrales, marcador. Recorte y zona de ruido: `test_engine.py` y control en la UI, **sin prueba E2E del dibujo con el ratón**. |
-| RF-11 Redetectar carriles | 🟡 | E2E (reemplaza y ofrece volver). **`UNetEngine` ignora «Esperados» (`laneCount`)**; solo `ClassicEngine` lo usa. Con imágenes de más de 2048 px la especificación se reescala a la copia reducida (`main.test.ts`, corrección A3); **no hay E2E con una imagen grande**. |
+| RF-11 Redetectar carriles | 🟡 | E2E (reemplaza y ofrece volver). «Esperados» (`laneCount`) lo respetan ambos motores (D-77). Con imágenes de más de 2048 px la especificación se reescala a la copia reducida (`main.test.ts`, corrección A3); **no hay E2E con una imagen grande**. |
 | RF-12 Detectar bandas | 🟡 | `test_engine.py`; E2E con geles sintéticos. **Geles reales:** `ClassicEngine` falla; la U-Net segmenta bien pero omite alguna banda saturada con estela (§8.2). |
 | RF-13 Presencia/ausencia | 🟡 | `test_engine.py` (`present/absent/empty/excluded`). **Limitación conocida (auditoría M7):** el umbral de bandas es relativo a la banda más fuerte de todo el gel, así que bandas débiles de muestra pueden salir «ausente» sin aviso (con un marcador muy intenso). Pendiente de normalizar por carril o usar un umbral absoluto. |
 | RF-14 Peso molecular | 🟡 | `test_engine.py` (error < 15 %, sin marcador → `null` + advertencia). **Solo con geles sintéticos; sin evaluar en fotos reales.** Los pesos del marcador aceptan coma o punto decimal y se muestran como se leyeron (`renderer.test.ts`, corrección M5). |
@@ -204,7 +204,7 @@ Auditoría independiente de todo el proyecto (lint, typecheck y pruebas limpios;
 
 **Revisión de esas correcciones (22/10/2026, D-71):** una segunda revisión independiente del commit d63159a no halló regresiones (el `.pth` real de GelGenie carga con `weights_only=True`; las 3 fotos siguen en 13 carriles). Corrigió: tope del paso con carriles alternos, `warning` acotado, mensaje de archivo corrupto, normalización de `MODEL_SHA256`, insignia «degradado» en la app, documentación de `deploy/` y pruebas que no requieren torch. Pruebas: API 104, escritorio 130; E2E no ejecutado.
 
-**Cerrado después (D-75, D-76):** N-8 (errores del framework en problem+json), N-11 (imagen de 1 px), `jobId` UUID v4, fecha ISO en los registros, N-5 (estados HTTP en el cliente), N-9 y subidas con el mismo `jobId`, N-10 (cierre con hilo vivo), conciliación al arrancar la app, validación de `saveResult`, instancia única de la app. 
+**Cerrado después (D-75 a D-77):** `laneCount` en la U-Net, normalización de intensidad por profundidad real, N-8 (errores del framework en problem+json), N-11 (imagen de 1 px), `jobId` UUID v4, fecha ISO en los registros, N-5 (estados HTTP en el cliente), N-9 y subidas con el mismo `jobId`, N-10 (cierre con hilo vivo), conciliación al arrancar la app, validación de `saveResult`, instancia única de la app. 
 
 **Siguen abiertos** (auditoría 3): N-14 (inversión por mediana en `prepare`), N-15 a N-17, huecos de pruebas (N-18) y los pendientes de §8.1.
 

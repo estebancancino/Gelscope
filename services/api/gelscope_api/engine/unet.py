@@ -129,6 +129,10 @@ def raw_lanes_from_mask(prob: np.ndarray, spec: Spec | None, ox: int, oy: int,
                                     wells_gray=gray)
         if grid is None:
             raise EngineError("No se pudieron inferir los carriles")
+        if spec is not None and spec.laneCount:
+            grid = lanes_mod.with_lane_count(grid, comps, spec.laneCount, w)
+            # las bandas fuera de los carriles pedidos no se reparten en los extremos
+            comps = [c for c in comps if grid.edges[0] <= c.cx < grid.edges[-1]]
         edges = [max(0.0, grid.edges[0]), *grid.edges[1:-1], min(float(w), grid.edges[-1])]
         by_lane = lanes_mod.assign_to_grid(comps, grid)
     by_lane = [lanes_mod.merge_split_bands(x) for x in by_lane]

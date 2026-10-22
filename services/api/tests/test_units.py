@@ -78,3 +78,28 @@ def test_errores_y_fechas():
     assert p["status"] == 404 and p["code"] == "job_not_found"
     assert p["type"] == "https://gelscope/errors/job-not-found"
     assert iso(86400 * 365)[-6] in "+-"  # zona horaria presente
+
+
+def test_load_gray_normaliza_por_la_profundidad_real(tmp_path):
+    import numpy as np
+    import pytest
+    import tifffile
+
+    from gelscope_api.engine.base import EngineError
+    from gelscope_api.engine.imageio import load_gray
+    rng = np.random.default_rng(0)
+    t12 = tmp_path / "doce.tif"
+    tifffile.imwrite(t12, rng.integers(0, 4096, (40, 50), dtype=np.uint16))  # 12 bits en uint16
+    assert load_gray(t12).data.max() == pytest.approx(1.0, abs=0.01)
+    t16 = tmp_path / "diecis.tif"
+    tifffile.imwrite(t16, rng.integers(0, 60000, (40, 50), dtype=np.uint16))
+    assert 0.9 < load_gray(t16).data.max() <= 60000 / 65535 + 1e-6
+    rgb = tmp_path / "rgb.tif"
+    tifffile.imwrite(rgb, rng.integers(0, 100, (40, 50, 3), dtype=np.uint8), photometric="rgb")
+    assert load_gray(rgb).data.max() < 0.45  # un RGB de 8 bits no se estira por rango
+    bad = tmp_path / "nan.tif"
+    arr = np.full((20, 20), 0.5, np.float32)
+    arr[3, 3] = np.nan
+    tifffile.imwrite(bad, arr)
+    with pytest.raises(EngineError, match="NaN"):
+        load_gray(bad)
