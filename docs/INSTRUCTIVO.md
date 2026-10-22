@@ -39,7 +39,7 @@ Requisitos: Windows 10/11, **Node.js LTS** y **Python 3.11 o superior**.
 Los datos quedan en `local\datos\` (`app\` = historial, imágenes, exportaciones, respaldos y logs; `api\` = cola y temporales). Para empezar de cero,
 cierre la app y borre esa carpeta.
 
-> El ambiente local está en la rama `ambiente-local` del repositorio. `preparar.cmd` e `iniciar.cmd` se probaron solo hasta levantar la API;
+> El ambiente local está en la rama `ambiente-local` del repositorio, que **no incluye las correcciones de las auditorías** (está atrasada respecto de `correcciones-auditoria`); haga merge antes de usarla para trabajo real. `preparar.cmd` e `iniciar.cmd` se probaron solo hasta levantar la API;
 > la app se probó por separado con las pruebas automáticas.
 
 ## 1.3 Instalación con el instalador (usuarios finales)
@@ -125,7 +125,7 @@ Verá el gel anotado a la izquierda y la tabla de carriles y bandas a la derecha
 | **Dudosa** (pendiente de revisión) | ? | discontinuo |
 | **Confirmada** | ✓ | grueso |
 | **Descartada** | ✗ | punteado y tachado |
-| **Corregida** | ✎ | doble |
+| **Corregida** | ✎ | grueso en violeta en pantalla (doble solo en el PNG exportado y en la insignia); se distingue de «Confirmada» por el color y el símbolo |
 
 **Qué hacer con lo dudoso**
 - **Confirmar**: acepta la detección.
@@ -208,7 +208,7 @@ Datos en `/opt/gelscope`: `jobs.db`, `tmp/`, `logs/`.
 |---|---|---|
 | `GELSCOPE_HOME` | `var` | Carpeta de datos |
 | `MAX_IMAGE_BYTES` | `52428800` | Tamaño máximo de imagen |
-| `JOB_TTL_SECONDS` | `3600` | Retención de temporales (máximo 1 hora) |
+| `JOB_TTL_SECONDS` | `3600` | Retención de temporales (máximo 1 hora; la purga corre cada `PURGE_INTERVAL_SECONDS`, así que puede tardar hasta ≈ 5 minutos más) |
 | `PURGE_INTERVAL_SECONDS` | `300` | Periodo de la purga |
 | `MAX_IMAGE_PIXELS` | `100000000` | Tope de píxeles por imagen (413); evita que un TIFF comprimido agote la RAM |
 | `MAX_DECODED_BYTES` | `400000000` | Tope del tamaño decodificado (píxeles × canales × bytes por muestra, 413). Un RGB de 16 bits cuenta el triple que un gris |
@@ -229,7 +229,7 @@ python -m gelscope_admin purge --expired        # elimina trabajos vencidos y te
 python -m gelscope_admin purge <jobId>
 ```
 
-Con `GELSCOPE_HOME=/opt/gelscope` definido. Para comprobar la política de privacidad: una hora después del último trabajo, `status` debe mostrar `Carpetas en tmp/ : 0`.
+Con `GELSCOPE_HOME=/opt/gelscope` definido. Para comprobar la política de privacidad: una hora y unos minutos (la purga corre cada 5 min) después del último trabajo, `status` debe mostrar `Carpetas en tmp/ : 0`.
 
 **Operación**
 - Al reiniciar la API, los trabajos en cola se retoman y los que estaban en ejecución pasan a `failed` (la app permite reintentar).
@@ -274,8 +274,8 @@ docs/            SRS, contrato de funciones, openapi.yaml, esquema SQL, DECISION
 ```bash
 npm install                       # raíz
 npm run lint                      # eslint + ruff
-npm run test:api                  # pytest (74 pruebas)
-npm test -w apps/desktop          # Vitest (129 pruebas, incluye integración con la API real)
+npm run test:api                  # pytest (129 pruebas)
+npm test -w apps/desktop          # Vitest (130 pruebas, incluye integración con la API real)
 npm run test:e2e -w apps/desktop  # Playwright en Electron real (recompila y restaura better-sqlite3)
 npm run dev:api                   # API con recarga en :8000
 npm run dev -w apps/desktop       # app en desarrollo
@@ -304,7 +304,7 @@ Documentación interactiva de FastAPI en `/docs` (con la API local en marcha).
 
 | Necesito… | Archivo |
 |---|---|
-| Entender una decisión | `docs/DECISIONES.md` (D-01 a D-62) |
+| Entender una decisión | `docs/DECISIONES.md` (D-01 a D-74) |
 | Qué está verificado y qué no | `docs/VERIFICACION_MVP.md` |
 | Instalar en la VPS | `deploy/DEPLOY.md` |
 | Cargar pesos de la U-Net | `services/api/README.md` |
