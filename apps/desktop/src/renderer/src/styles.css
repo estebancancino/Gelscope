@@ -39,6 +39,7 @@ code { background: #eef1f6; padding: 0 4px; border-radius: 3px; word-break: brea
 .topbar .nav.on { border-bottom-color: #fff; font-weight: 700; }
 .topbar .current-sample { opacity: .85; }
 .health-ok { border-color: #9be7bd !important; }
+.health-degraded { background: #fff4d6 !important; color: #7a4b00 !important; border-color: #d9a400 !important; }
 .health-error { background: #fff1ef !important; color: var(--err) !important; border-color: var(--err) !important; }
 
 main { flex: 1; padding: 16px; }

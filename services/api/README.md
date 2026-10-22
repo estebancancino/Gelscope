@@ -23,9 +23,11 @@ GELSCOPE_HOME=./var uvicorn gelscope_api.main:create_app --factory --port 8000
 | `MAX_DECODED_BYTES` | `400000000` | Tope del tamaño decodificado: píxeles × canales × bytes por muestra (413) |
 | `MAX_PENDING_JOBS` | `50` | Trabajos en cola antes de responder 503 |
 | `GELSCOPE_ENGINE` | `auto` | `auto` (clásico o U-Net) o `fake` |
-| `MODEL_PATH` | — | Pesos de la U-Net; si no existe se usa `ClassicEngine` |
+| `MODEL_PATH` | — | Pesos de la U-Net; si no existe o no carga se usa `ClassicEngine` y `/v1/health` queda `degraded` |
+| `MODEL_SHA256` | — | SHA-256 esperado de los pesos (se verifica antes de cargar) |
+| `MODEL_ALLOW_UNSAFE_PICKLE` | — | `1` permite pickle completo (ejecuta código del archivo); por defecto se carga con `weights_only=True` (D-68) |
 
-`/v1/health` informa el motor activo en `model.name` (`gelscope-classic` o `gelscope-unet`).
+`/v1/health` informa el motor activo en `model.name` (`gelscope-classic` o `gelscope-unet`) y, si `MODEL_PATH` está definido pero el modelo no cargó, responde `status: "degraded"` con un `warning` (D-67).
 
 ## Motores
 

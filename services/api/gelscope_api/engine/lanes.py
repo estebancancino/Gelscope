@@ -23,7 +23,9 @@ MIN_AREA = 20
 MIN_PITCH_FRAC = 0.025  # paso mínimo entre carriles, como fracción del ancho de la imagen
 MAX_PITCH_FRAC = 0.2
 MIN_PITCH_OVER_BAND = 1.05  # el paso es al menos 1,05 veces el ancho mediano de las bandas
-SNAP_MAX = 0.2  # los pocillos solo afinan la fase de las bandas si quedan a menos de 0,2 pasos
+BAND_FILL_MIN = 0.5  # por debajo de esta fracción banda/carril el paso puede ser un múltiplo del real
+BAND_FILL_TYPICAL = 0.75  # fracción típica del carril que ocupa una banda
+SNAP_MAX = 0.2 # los pocillos solo afinan la fase de las bandas si quedan a menos de 0,2 pasos
 
 
 @dataclass
@@ -127,14 +129,25 @@ def estimate_pitch(centers: list[float], image_width: int, band_width: float = 0
     lo = max(MIN_PITCH_FRAC * image_width, MIN_PITCH_OVER_BAND * band_width)
     # en geles de pocos carriles el paso supera el 20 % del ancho: el tope sigue al ancho de banda
     hi = min(0.5 * image_width, max(MAX_PITCH_FRAC * image_width, 4 * band_width))
-    best_p, best_err = None, np.inf
+    best_p, best_score = None, np.inf
+    fits: list[tuple[float, float]] = []  # (paso, error relativo)
     for p in np.arange(max(lo, 8), hi, 1.0):
         k = np.maximum(np.round(d / p), 1)
         err = float(np.mean(np.abs(d - k * p) / p))  # error relativo al paso
+        fits.append((float(p), err))
         # preferir pasos mayores cuando el error es casi igual (evita submúltiplos)
         score = err + 0.0004 * (hi - p) / max(p, 1)
-        if score < best_err:
-            best_p, best_err = float(p), score
+        if score < best_score:
+            best_p, best_score = float(p), score
+    if best_p is None or band_width <= 0 or band_width / best_p >= BAND_FILL_MIN:
+        return best_p
+    # Un paso con bandas muy angostas para su carril puede ser un múltiplo del real (carriles
+    # alternos vacíos): entre los pasos con error casi igual se toma el que da a la banda un
+    # ancho típico de carril (~75 %).
+    best_err = min(e for p, e in fits if p == best_p)
+    near = [p for p, e in fits if e <= best_err + 0.02 and p < best_p]
+    if near:
+        return min(near, key=lambda p: abs(band_width / p - BAND_FILL_TYPICAL))
     return best_p
 
 

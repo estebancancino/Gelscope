@@ -43,8 +43,14 @@ export function App() {
         <div className="spacer" />
         {detail && inFlow && <span className="current-sample" title="Análisis abierto">Muestra {detail.analysis.sampleCode}</span>}
         <button onClick={newAnalysis}>Nuevo análisis</button>
-        <button className={`health health-${health.state}`} onClick={() => void refreshHealth()} data-testid="health" title="Comprobar conexión con el servidor">
-          {health.state === 'ok' && `● Servidor conectado · ${health.info.model.name}`}
+        <button
+          className={`health health-${health.state === 'ok' && health.info.status === 'degraded' ? 'degraded' : health.state}`}
+          onClick={() => void refreshHealth()}
+          data-testid="health"
+          title={health.state === 'ok' && health.info.warning ? health.info.warning : 'Comprobar conexión con el servidor'}
+        >
+          {health.state === 'ok' && health.info.status === 'degraded' && `⚠ Modelo no cargado · ${health.info.model.name}`}
+          {health.state === 'ok' && health.info.status !== 'degraded' && `● Servidor conectado · ${health.info.model.name}`}
           {health.state === 'checking' && '◌ Comprobando servidor…'}
           {health.state === 'error' && '✗ Sin conexión al servidor'}
         </button>

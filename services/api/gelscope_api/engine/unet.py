@@ -64,6 +64,11 @@ def load_checkpoint(model_path: Path, sha256: str | None = None, allow_unsafe: b
     try:
         return torch.load(model_path, map_location="cpu", weights_only=True)
     except pickle.UnpicklingError as exc:
+        # el mensaje de torch menciona weights_only siempre; solo «Unsupported global» indica
+        # código en el pickle (un archivo corrupto da «Unsupported operand»)
+        if "Unsupported global" not in str(exc):
+            raise EngineError(
+                "El archivo de pesos está corrupto o no es un archivo de PyTorch") from exc
         if not allow_unsafe:
             raise EngineError(
                 "El archivo de pesos requiere pickle completo (posible ejecución de código); "

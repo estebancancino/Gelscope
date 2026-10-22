@@ -100,7 +100,12 @@ export function Configuracion() {
         </div>
         <p role="status" data-testid="health-detail">
           {health.state === 'checking' && <Spinner label="Comprobando conexión…" />}
-          {health.state === 'ok' && (
+          {health.state === 'ok' && health.info.status === 'degraded' && (
+            <>
+              ⚠ Conectado, pero el servidor está degradado: {health.info.warning ?? 'el modelo no cargó'}. Con fotos reales el motor clásico no es fiable; avise al administrador.
+            </>
+          )}
+          {health.state === 'ok' && health.info.status !== 'degraded' && (
             <>
               ✓ Conectado. Modelo <strong>{health.info.model.name}</strong> {health.info.model.version} · límite {formatBytes(health.info.limits.maxImageBytes)} · cola {health.info.queue.pending}
             </>

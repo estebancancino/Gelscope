@@ -107,6 +107,8 @@ export interface AnalysisResult {
 
 export interface HealthInfo {
   status: 'ok' | 'degraded';
+  /** Motivo del estado degraded (p. ej. el modelo configurado no cargó). */
+  warning?: string;
   apiVersion: string;
   model: { name: string; version: string; loaded: boolean };
   acceptedFormats: string[];

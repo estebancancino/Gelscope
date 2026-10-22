@@ -107,6 +107,18 @@ describe('checkHealth', () => {
     expect(recorded[0].url).toBe('/v1/health');
   });
 
+  it('conserva status degraded y warning (D-67)', async () => {
+    handler = (_q, res) =>
+      json(res, 200, {
+        status: 'degraded', warning: 'No se pudo cargar el modelo', apiVersion: '1.0.0',
+        model: { name: 'gelscope-classic', version: '0.1.0', loaded: true },
+        acceptedFormats: ['image/png'], limits: { maxImageBytes: 52428800, jobTtlSeconds: 3600 }, queue: { pending: 0, running: 0 },
+      });
+    const h = await client().c.checkHealth();
+    expect(h.status).toBe('degraded');
+    expect(h.warning).toBe('No se pudo cargar el modelo');
+  });
+
   it('503 persistente → ServiceUnavailableError tras los reintentos', async () => {
     handler = (_q, res) => problem(res, 503, 'service_unavailable', { 'retry-after': '3' });
     const { c, sleeps } = client({ maxRetries: 2 });

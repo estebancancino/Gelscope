@@ -76,6 +76,8 @@ sudo nano /opt/gelscope/gelscope.env    # ajuste MAX_IMAGE_BYTES, JOB_TTL_SECOND
 | `MAX_IMAGE_PIXELS` / `MAX_DECODED_BYTES` | `100000000` / `400000000` | Topes de píxeles y de tamaño decodificado; responden 413. Protegen la RAM frente a TIFF comprimidos enormes |
 | `PURGE_INTERVAL_SECONDS` | `300` | Purga periódica cada 5 minutos |
 | `GELSCOPE_ENGINE` | `auto` | U-Net si `MODEL_PATH` existe; si no, motor clásico |
+| `MODEL_SHA256` | — | SHA-256 esperado de los pesos; se verifica antes de cargarlos (recomendado). Deje el `.pth` de solo lectura y propiedad de root |
+| `MODEL_ALLOW_UNSAFE_PICKLE` | — | `1` permite un `.pth` que requiera pickle completo (ejecuta código del archivo). No lo defina salvo que confíe en el archivo |
 
 ### 3.3 Servicio systemd
 
@@ -158,7 +160,8 @@ Al reiniciar, los trabajos en cola se retoman y los que estaban en ejecución pa
 
 | Síntoma | Causa probable |
 |---|---|
-| `/v1/health` responde 503 | El modelo no cargó: revise `journalctl -u gelscope-api` y `MODEL_PATH`. |
+| `/v1/health` responde 503 | El motor no está listo: revise `journalctl -u gelscope-api`. |
+| `/v1/health` responde `"status": "degraded"` con `warning` | `MODEL_PATH` está definido pero el modelo no cargó (no existe, falta PyTorch, SHA-256 distinto, pesos corruptos o que exigen pickle). La API usa el motor clásico, que no sirve con fotos reales: corrija y reinicie. |
 | Subidas de 40–50 MB fallan con 413 | `request_body.max_size` de Caddy o `MAX_IMAGE_BYTES` menores a lo necesario. |
 | Subidas lentas se cortan | Aumente `write_timeout` en el `Caddyfile`. |
 | Trabajos `failed` tras reiniciar | Esperado para los que estaban en ejecución; reintentar desde la app. |

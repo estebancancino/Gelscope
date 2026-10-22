@@ -34,7 +34,7 @@ class Settings:
             max_pending=int(e.get("MAX_PENDING_JOBS", 50)),
             engine=e.get("GELSCOPE_ENGINE", "auto"),
             model_path=e.get("MODEL_PATH") or None,
-            model_sha256=e.get("MODEL_SHA256") or None,
+            model_sha256=(e.get("MODEL_SHA256") or "").strip().lower() or None,
             model_allow_unsafe=e.get("MODEL_ALLOW_UNSAFE_PICKLE", "") == "1",
         )
 

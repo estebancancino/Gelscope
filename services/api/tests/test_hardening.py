@@ -17,8 +17,12 @@ from gelscope_api.engine.unet import (
 from gelscope_api.main import create_app, select_engine
 from gelscope_api.schemas import Spec
 
-torch = pytest.importorskip("torch")
-pytest.importorskip("segmentation_models_pytorch")
+
+@pytest.fixture
+def torch():
+    """Solo las pruebas de pesos necesitan PyTorch; las demás corren sin él."""
+    pytest.importorskip("segmentation_models_pytorch")
+    return pytest.importorskip("torch")
 
 
 class Malicious:
@@ -27,7 +31,7 @@ class Malicious:
         return (print, ("ejecutado",))
 
 
-def test_load_checkpoint_rechaza_pickle_con_codigo_por_defecto(tmp_path, capsys):
+def test_load_checkpoint_rechaza_pickle_con_codigo_por_defecto(torch, tmp_path, capsys):
     p = tmp_path / "malo.pth"
     torch.save({"network": {}, "x": Malicious()}, p)
     with pytest.raises(EngineError, match="pickle completo"):
@@ -37,7 +41,15 @@ def test_load_checkpoint_rechaza_pickle_con_codigo_por_defecto(tmp_path, capsys)
     assert "ejecutado" in capsys.readouterr().out
 
 
-def test_load_checkpoint_verifica_sha256(tmp_path):
+def test_load_checkpoint_distingue_archivo_corrupto_de_pickle_con_codigo(torch, tmp_path):
+    p = tmp_path / "roto.pth"
+    p.write_bytes(b"x" * 50)
+    with pytest.raises(EngineError, match="corrupto") as exc:
+        load_checkpoint(p)
+    assert "MODEL_ALLOW_UNSAFE_PICKLE" not in str(exc.value)
+
+
+def test_load_checkpoint_verifica_sha256(torch, tmp_path):
     p = tmp_path / "pesos.pth"
     torch.save({"network": {"w": torch.zeros(2)}, "epoch": 3}, p)
     assert load_checkpoint(p, file_sha256(p))["epoch"] == 3
@@ -45,7 +57,7 @@ def test_load_checkpoint_verifica_sha256(tmp_path):
         load_checkpoint(p, "0" * 64)
 
 
-def test_load_torch_predictor_ida_y_vuelta_con_formato_gelgenie(tmp_path):
+def test_load_torch_predictor_ida_y_vuelta_con_formato_gelgenie(torch, tmp_path):
     import segmentation_models_pytorch as smp
     model = smp.Unet("resnet18", encoder_weights=None, in_channels=1, classes=2)
     opt = torch.optim.Adam(model.parameters())
@@ -70,6 +82,23 @@ def test_modelo_que_no_carga_deja_la_api_degraded(tmp_path):
     assert body["status"] == "degraded" and "motor clásico" in body["warning"]
 
 
+def test_warning_de_health_es_corto_y_de_una_linea(tmp_path, monkeypatch):
+    import gelscope_api.engine.unet as unet_mod
+
+    def boom(*_a, **_k):
+        raise RuntimeError("Missing key(s):\n" + "\n".join(f"clave.{i}" for i in range(500)))
+    monkeypatch.setattr(unet_mod, "load_torch_predictor", boom)
+    f = tmp_path / "w.pth"
+    f.write_bytes(b"x")
+    _, issue = select_engine(Settings(home=tmp_path, model_path=str(f)))
+    assert issue and len(issue) <= 300 and "\n" not in issue and "RuntimeError" in issue
+
+
+def test_model_sha256_se_normaliza(monkeypatch):
+    monkeypatch.setenv("MODEL_SHA256", "  ABCDEF \n")
+    assert Settings.from_env().model_sha256 == "abcdef"
+
+
 def test_health_ok_sin_model_path_no_advierte(client):
     body = client.get("/v1/health").json()
     assert body["status"] == "ok" and "warning" not in body
@@ -81,8 +110,9 @@ def _grid_mask(n, pitch, width, first):
     prob = np.zeros_like(gray)
     for k in range(n):
         cx = first + k * pitch
-        gray[200:210, cx - 40: cx + 40] = 0.9
-        prob[200:210, cx - 40: cx + 40] = 0.95
+        hw = int(0.35 * pitch)  # la banda ocupa ≈70 % del carril
+        gray[200:210, cx - hw: cx + hw] = 0.9
+        prob[200:210, cx - hw: cx + hw] = 0.95
     return gray, prob
 
 
@@ -96,7 +126,14 @@ def test_pocos_carriles_que_ocupan_la_imagen_conservan_el_paso(n, pitch, width):
 
 
 def test_estimate_pitch_acepta_pasos_de_mas_del_20_por_ciento_del_ancho():
-    assert L.estimate_pitch([100, 300, 500, 700], 800, band_width=80) == pytest.approx(200, abs=3)
+    assert L.estimate_pitch([100, 300, 500, 700], 800, band_width=140) == pytest.approx(200, abs=3)
+
+
+@pytest.mark.parametrize("width,pitch,occupied", [(2000, 342, [0, 2, 4]), (1200, 205, [0, 2, 4]),
+                                                  (800, 100, [0, 2, 4, 6]), (1500, 150, [1, 3, 5, 7])])
+def test_estimate_pitch_con_carriles_alternos_no_toma_un_multiplo(width, pitch, occupied):
+    centers = [50 + k * pitch for k in occupied]
+    assert L.estimate_pitch(centers, width, band_width=0.7 * pitch) == pytest.approx(pitch, rel=0.03)
 
 
 def test_separadores_duplicados_no_crean_carriles_de_ancho_cero():

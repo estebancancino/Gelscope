@@ -11,7 +11,7 @@ este entorno · ❌ no verificado / pendiente.
 
 | Suite | Comando | Resultado |
 |---|---|---|
-| API (Python) | `npm run test:api` | **97 pruebas, todas pasan** |
+| API (Python) | `npm run test:api` | **104 pruebas, todas pasan** |
 | Escritorio (Vitest, incluye la integración M1 ↔ API real) | `npm test -w apps/desktop` | **129 pruebas, todas pasan** |
 | E2E (Playwright, Electron real + API real) | `npm run test:e2e -w apps/desktop` | **3 pruebas, pasan** (≈ 30 s) |
 | E2E sobre la app **empaquetada** | `GELSCOPE_EXE=…\release\win-unpacked\Gelscope.exe npx playwright test` | **3 pruebas, pasan** |
@@ -202,6 +202,8 @@ Auditoría independiente de todo el proyecto (lint, typecheck y pruebas limpios;
 - **N-6/N-7:** estados de los criterios 2 y 3 y de RF-09, RF-10, RF-14 y RF-15 bajados a 🟡; cifras de pruebas, rama y estado de PyTorch corregidos; INSTRUCTIVO avisa que el motor clásico no sirve con fotos reales.
 - **N-4 (memoria, medido con torch real y los pesos de GelGenie):** imagen gris de 8 bits de 10000×10000 (100 MP, el tope): **pico de RSS 2,47 GB** (0,59 GB base) y 112 s con 16 hilos. Cabe bajo `MemoryMax=3G` con ≈0,5 GB de margen, **pero** es un solo caso (gris 8 bits); otros formatos dentro de `MAX_DECODED_BYTES` no se midieron, y con 4 vCPU el tiempo será bastante mayor. Si en la VPS se supera `MemoryMax`, baje `MAX_IMAGE_PIXELS` (p. ej. a 50 M).
 
+**Revisión de esas correcciones (22/10/2026, D-71):** una segunda revisión independiente del commit d63159a no halló regresiones (el `.pth` real de GelGenie carga con `weights_only=True`; las 3 fotos siguen en 13 carriles). Corrigió: tope del paso con carriles alternos, `warning` acotado, mensaje de archivo corrupto, normalización de `MODEL_SHA256`, insignia «degradado» en la app, documentación de `deploy/` y pruebas que no requieren torch. Pruebas: API 104, escritorio 130; E2E no ejecutado.
+
 **Siguen abiertos** (auditoría 3): N-5 (413 de Caddy sin problem+json en el cliente), N-8 (errores de Starlette sin problem+json), N-9 (purga de huérfanos vs. subida en curso), N-10 (cierre con trabajo en ejecución), N-11 (imagen de 1 px de alto en `ClassicEngine`), N-14 (inversión por mediana en `prepare`), N-15 a N-17, huecos de pruebas (N-18) y los pendientes de §8.1.
 
 ## 9. Cómo reproducir esta verificación
@@ -209,7 +211,7 @@ Auditoría independiente de todo el proyecto (lint, typecheck y pruebas limpios;
 ```bash
 npm install
 npm run lint
-npm run test:api                          # 97 pruebas de la API
+npm run test:api                          # 104 pruebas de la API
 npm test -w apps/desktop                  # 129 pruebas (la de integración usa services/api/.venv)
 npm run test:e2e -w apps/desktop          # E2E en Electron (recompila better-sqlite3 y lo restaura)
 npm run dist -w apps/desktop              # instalador en apps/desktop/release/

@@ -38,7 +38,9 @@ def select_engine(settings: Settings) -> tuple[Engine, str | None]:
                               allow_unsafe=settings.model_allow_unsafe), None
         except Exception as exc:  # noqa: BLE001 - sin torch o pesos inválidos: se usa el clásico
             log.exception("No se pudo cargar el modelo; se usa ClassicEngine")
-            issue = (f"No se pudo cargar el modelo ({type(exc).__name__}: {exc}); "
+            # /health es público: solo tipo y primera línea acotada; el detalle va al registro
+            first = (str(exc).splitlines() or [""])[0][:150]
+            issue = (f"No se pudo cargar el modelo ({type(exc).__name__}: {first}); "
                      "se usa el motor clásico")
     elif settings.model_path:
         log.warning("MODEL_PATH no existe (%s); se usa ClassicEngine", settings.model_path)
