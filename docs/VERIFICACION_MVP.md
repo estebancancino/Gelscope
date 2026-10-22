@@ -12,7 +12,7 @@ este entorno · ❌ no verificado / pendiente.
 | Suite | Comando | Resultado |
 |---|---|---|
 | API (Python) | `npm run test:api` | **104 pruebas, todas pasan** |
-| Escritorio (Vitest, incluye la integración M1 ↔ API real) | `npm test -w apps/desktop` | **129 pruebas, todas pasan** |
+| Escritorio (Vitest, incluye la integración M1 ↔ API real) | `npm test -w apps/desktop` | **130 pruebas, todas pasan** |
 | E2E (Playwright, Electron real + API real) | `npm run test:e2e -w apps/desktop` | **3 pruebas, pasan** (≈ 30 s) |
 | E2E sobre la app **empaquetada** | `GELSCOPE_EXE=…\release\win-unpacked\Gelscope.exe npx playwright test` | **3 pruebas, pasan** |
 | Linters | `npm run lint` (eslint, tsc aparte, ruff) | sin errores |
@@ -212,7 +212,7 @@ Auditoría independiente de todo el proyecto (lint, typecheck y pruebas limpios;
 npm install
 npm run lint
 npm run test:api                          # 104 pruebas de la API
-npm test -w apps/desktop                  # 129 pruebas (la de integración usa services/api/.venv)
+npm test -w apps/desktop                  # 130 pruebas (la de integración usa services/api/.venv)
 npm run test:e2e -w apps/desktop          # E2E en Electron (recompila better-sqlite3 y lo restaura)
 npm run dist -w apps/desktop              # instalador en apps/desktop/release/
 ```
