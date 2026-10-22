@@ -75,6 +75,9 @@ export function Resultados() {
     <section className="view results-view" aria-labelledby="t-res">
       <div className="results-main">
         <h1 id="t-res">Resultados · {d.analysis.sampleCode}</h1>
+        <p className="muted" data-testid="support-note">
+          Gelscope es una herramienta de apoyo: los resultados automáticos no sustituyen el veredicto del investigador.
+        </p>
         {stale && (
           <div className="alert alert-warn" role="alert" data-testid="stale-banner">
             <strong>Resultados no vigentes.</strong> La especificación cambió después del análisis. No se puede exportar como resultado actualizado hasta volver a analizar.

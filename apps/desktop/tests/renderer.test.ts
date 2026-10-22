@@ -17,6 +17,7 @@ import {
   specProblems,
   syncLaneTypes,
   withSeparators,
+  insecureRemote,
 } from '../src/renderer/src/geometry';
 import { userMessage } from '../src/renderer/src/labels';
 import { AbortedError, createOrchestrator, reviewProgress } from '../src/renderer/src/orchestrator';
@@ -389,5 +390,17 @@ describe('mensajes para el usuario', () => {
     expect(userMessage(new Error('boom'))).toBe('Ocurrió un error inesperado: boom');
     expect(userMessage(new AbortedError())).toBe('La operación fue cancelada.');
     expect(userMessage('x')).toBe('Ocurrió un error inesperado.');
+  });
+});
+
+describe('insecureRemote (RNF-SEG-01)', () => {
+  it('avisa solo de http:// hacia equipos remotos', () => {
+    expect(insecureRemote('http://gelscope.example.org')).toBe(true);
+    expect(insecureRemote('http://192.168.1.20:8000')).toBe(true);
+    expect(insecureRemote('https://gelscope.example.org')).toBe(false);
+    expect(insecureRemote('http://localhost:8000')).toBe(false);
+    expect(insecureRemote('http://127.0.0.1:8000')).toBe(false);
+    expect(insecureRemote('http://[::1]:8000')).toBe(false);
+    expect(insecureRemote('')).toBe(false);
   });
 });

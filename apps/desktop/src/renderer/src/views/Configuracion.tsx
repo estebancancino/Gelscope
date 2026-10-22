@@ -4,7 +4,7 @@ import type { BackupReport, Defaults, ExportFormat, RestoreReport } from '../../
 import { ConfirmDialog, Field, Spinner } from '../components/widgets';
 import { useApp } from '../context';
 import { formatBytes, isClassic, WEIGHT_UNITS } from '../labels';
-import { formatWeights, parseWeightsDetailed } from '../geometry';
+import { formatWeights, insecureRemote, parseWeightsDetailed } from '../geometry';
 
 export function Configuracion() {
   const { api, orch, health, refreshHealth, fail, notify, clearAnalysis, detail } = useApp();
@@ -101,6 +101,12 @@ export function Configuracion() {
         <Field label="URL de la API" hint="Ejemplo: https://gelscope.example.org">
           <input value={cfg.apiUrl} onChange={(e) => set({ apiUrl: e.target.value })} name="apiUrl" />
         </Field>
+        {insecureRemote(cfg.apiUrl) && (
+          <p className="alert alert-warn" role="alert" data-testid="http-warning">
+            Esta dirección usa <strong>http://</strong> hacia un equipo remoto: las imágenes y los resultados viajarían sin cifrar. Use https://
+            (RNF-SEG-01).
+          </p>
+        )}
         <div className="row">
           <button onClick={() => void save().then(() => refreshHealth())} className="primary" disabled={busy === 'save'}>
             Guardar y probar conexión

@@ -140,3 +140,11 @@ export function clientToImage(svg: SVGSVGElement, clientX: number, clientY: numb
   const p = new DOMPoint(clientX, clientY).matrixTransform(m.inverse());
   return { x: p.x, y: p.y };
 }
+
+/** URL `http://` hacia un equipo que no es local: el tráfico (imágenes y resultados) no iría cifrado (RNF-SEG-01). */
+export function insecureRemote(url: string): boolean {
+  const m = /^http:\/\/(\[[^\]]+\]|[^/:?#]+)/i.exec(url.trim());
+  if (!m) return false;
+  const host = m[1].toLowerCase();
+  return !(host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host.endsWith('.localhost'));
+}
