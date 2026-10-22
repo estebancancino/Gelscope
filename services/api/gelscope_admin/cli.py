@@ -100,7 +100,7 @@ def cmd_jobs_list(args: argparse.Namespace) -> int:
         sql += " WHERE state = ?"
         params.append(args.state)
     sql += " ORDER BY seq DESC LIMIT ?"
-    params.append(args.limit)
+    params.append(max(0, args.limit))
     now, tmp = time.time(), _home(args) / "tmp"
     rows = [_job_dict(r, now, tmp) for r in con.execute(sql, params)]
     if args.json:
@@ -134,7 +134,7 @@ def cmd_logs_tail(args: argparse.Namespace) -> int:
     lines = log.read_text(encoding="utf-8", errors="replace").splitlines()
     if args.job:
         lines = [ln for ln in lines if f"job={args.job}" in ln]
-    for ln in lines[-args.lines:]:
+    for ln in (lines[-args.lines:] if args.lines > 0 else []):
         print(ln)
     if args.follow:
         try:

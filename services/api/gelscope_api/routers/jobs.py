@@ -63,9 +63,12 @@ async def submit_job(
     """submitJob (RF-06, RNF-DIS-02): idempotente por jobId."""
     st = request.app.state
     try:
-        jobId = str(UUID(jobId))  # forma canónica: un mismo UUID es siempre el mismo trabajo
+        parsed_id = UUID(jobId)  # forma canónica: un mismo UUID es siempre el mismo trabajo
     except ValueError:
         raise InvalidSpec("jobId debe ser un UUID") from None
+    if parsed_id.version != 4:  # sin autenticación el id es la única barrera: debe ser aleatorio
+        raise InvalidSpec("jobId debe ser un UUID v4")
+    jobId = str(parsed_id)
     if task not in ("lanes", "full"):
         raise InvalidSpec("task debe ser 'lanes' o 'full'", jobId)
     try:

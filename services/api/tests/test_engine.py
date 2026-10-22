@@ -236,3 +236,14 @@ def test_fit_marker_casos():
     bad, _, why = fit_marker(_lane(100, 110, 400), marker)
     assert bad is None and why
     assert fit_marker(_lane(100), marker)[0] is None
+
+
+def test_imagen_de_una_fila_da_error_con_nombre_y_no_excepcion_cruda(tmp_path):
+    from gelscope_api.engine.base import EngineError
+    from gelscope_api.engine.quality import sharpness_ratio
+    assert sharpness_ratio(np.full((1, 40), 0.5, np.float32)) == 0.0
+    assert sharpness_ratio(np.full((40, 1), 0.5, np.float32)) == 0.0
+    p = tmp_path / "fila.png"
+    Image.fromarray((np.linspace(0, 255, 300)[None, :]).astype(np.uint8)).save(p)
+    with pytest.raises(EngineError):
+        run(p, spec())

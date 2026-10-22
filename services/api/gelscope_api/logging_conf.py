@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+from datetime import datetime
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
@@ -15,6 +16,14 @@ class _JobFilter(logging.Filter):
         return True
 
 
+class _IsoFormatter(logging.Formatter):
+    """Fecha ISO 8601 con zona horaria (convención del proyecto)."""
+
+    def formatTime(self, record: logging.LogRecord, datefmt: str | None = None) -> str:  # noqa: N802
+        when = datetime.fromtimestamp(record.created).astimezone()
+        return when.isoformat(timespec="milliseconds")
+
+
 def setup_logging(logs_dir: Path, level: int = logging.INFO) -> logging.Logger:
     logs_dir.mkdir(parents=True, exist_ok=True)
     logger = logging.getLogger("gelscope")
@@ -26,7 +35,7 @@ def setup_logging(logs_dir: Path, level: int = logging.INFO) -> logging.Logger:
                                   backupCount=5, encoding="utf-8")
     setattr(handler, _MARK, True)
     handler.addFilter(_JobFilter())
-    handler.setFormatter(logging.Formatter(
+    handler.setFormatter(_IsoFormatter(
         "%(asctime)s %(levelname)s %(name)s job=%(job_id)s %(message)s"))
     logger.addHandler(handler)
     logger.setLevel(level)

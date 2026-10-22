@@ -27,6 +27,8 @@ def _decimate(a: np.ndarray) -> np.ndarray:
 def sharpness_ratio(data: np.ndarray) -> float:
     """Gradiente máximo típico relativo al contraste de la imagen (menor = más borrosa)."""
     a = ndimage.gaussian_filter(_decimate(data), 1.0)
+    if min(a.shape) < 2:  # np.gradient necesita al menos 2 muestras por eje
+        return 0.0
     gy, gx = np.gradient(a)
     grad = np.hypot(gx, gy)
     lo, hi = np.percentile(a, [1, 99.5])

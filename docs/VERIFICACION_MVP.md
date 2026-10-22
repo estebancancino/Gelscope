@@ -11,10 +11,10 @@ este entorno · ❌ no verificado / pendiente.
 
 | Suite | Comando | Resultado |
 |---|---|---|
-| API (Python) | `npm run test:api` | **132 pruebas, todas pasan** |
+| API (Python) | `npm run test:api` | **136 pruebas, todas pasan** |
 | Escritorio (Vitest, incluye la integración M1 ↔ API real) | `npm test -w apps/desktop` | **136 pruebas, todas pasan** |
-| E2E (Playwright, Electron real + API real) | `npm run test:e2e -w apps/desktop` | **3 pruebas, pasan** (≈ 30 s; ejecutado el 22/10/2026 sobre HEAD tras la tanda 4) |
-| E2E sobre la app **empaquetada** | `GELSCOPE_EXE=…\release\win-unpacked\Gelscope.exe npx playwright test` | **3 pruebas, pasan** (instalador regenerado y ejecutado el 22/10/2026 sobre HEAD tras la tanda 4; antes era del 16/10) |
+| E2E (Playwright, Electron real + API real) | `npm run test:e2e -w apps/desktop` | **3 pruebas, pasan** (≈ 30 s; ejecutado el 22/10/2026 sobre HEAD tras D-76) |
+| E2E sobre la app **empaquetada** | `GELSCOPE_EXE=…\release\win-unpacked\Gelscope.exe npx playwright test` | **3 pruebas, pasan** (instalador regenerado y ejecutado el 22/10/2026 sobre HEAD tras D-76; antes era del 16/10) |
 | Linters | `npm run lint` (eslint, tsc aparte, ruff) | sin errores |
 
 Entorno de las pruebas: Windows 11 Home (10.0.26200), Intel Core i7-11800H (16 hilos), 15,8 GB de RAM, Node 24, Python 3.12.
@@ -204,9 +204,9 @@ Auditoría independiente de todo el proyecto (lint, typecheck y pruebas limpios;
 
 **Revisión de esas correcciones (22/10/2026, D-71):** una segunda revisión independiente del commit d63159a no halló regresiones (el `.pth` real de GelGenie carga con `weights_only=True`; las 3 fotos siguen en 13 carriles). Corrigió: tope del paso con carriles alternos, `warning` acotado, mensaje de archivo corrupto, normalización de `MODEL_SHA256`, insignia «degradado» en la app, documentación de `deploy/` y pruebas que no requieren torch. Pruebas: API 104, escritorio 130; E2E no ejecutado.
 
-**Cerrado después (D-75):** N-5 (estados HTTP en el cliente), N-9 y subidas con el mismo `jobId`, N-10 (cierre con hilo vivo), conciliación al arrancar la app, validación de `saveResult`, instancia única de la app. 
+**Cerrado después (D-75, D-76):** N-8 (errores del framework en problem+json), N-11 (imagen de 1 px), `jobId` UUID v4, fecha ISO en los registros, N-5 (estados HTTP en el cliente), N-9 y subidas con el mismo `jobId`, N-10 (cierre con hilo vivo), conciliación al arrancar la app, validación de `saveResult`, instancia única de la app. 
 
-**Siguen abiertos** (auditoría 3): N-8 (errores de Starlette sin problem+json), N-11 (imagen de 1 px de alto en `ClassicEngine`), N-14 (inversión por mediana en `prepare`), N-15 a N-17, huecos de pruebas (N-18) y los pendientes de §8.1.
+**Siguen abiertos** (auditoría 3): N-14 (inversión por mediana en `prepare`), N-15 a N-17, huecos de pruebas (N-18) y los pendientes de §8.1.
 
 ## 9. Cómo reproducir esta verificación
 

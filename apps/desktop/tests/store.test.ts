@@ -88,6 +88,10 @@ describe('createAnalysis y analistas (RF-04, RF-05)', () => {
     expect(s.loadDefaults()).toMatchObject({ exportFormats: ['csv'], exportFolder: 'D:/salidas' });
     expect(() => s.saveDefaults({ ...s.loadDefaults(), bandThreshold: 2 })).toThrow(ValidationError);
     expect(() => s.saveDefaults({ ...s.loadDefaults(), apiUrl: 'no-es-url' })).toThrow(ValidationError);
+    const base = s.loadDefaults();
+    expect(() => s.saveDefaults({ ...base, marker: { ...base.marker, weights: [1000] } })).toThrow(/dos pesos/);
+    expect(() => s.saveDefaults({ ...base, marker: { ...base.marker, weights: [1000, -5] } })).toThrow(ValidationError);
+    expect(() => s.saveDefaults({ ...base, exportFormats: ['exe' as never] })).toThrow(ValidationError);
   });
 });
 

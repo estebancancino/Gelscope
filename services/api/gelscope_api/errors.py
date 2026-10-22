@@ -1,9 +1,12 @@
 """Errores de la API en application/problem+json (RFC 9457)."""
 from __future__ import annotations
 
+import logging
+
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 PROBLEM_JSON = "application/problem+json"
 
@@ -70,6 +73,18 @@ class ServiceUnavailable(ApiError):
     status, code, title = 503, "service_unavailable", "Servicio no disponible"
 
 
+def generic_problem(status: int, detail: str | None = None) -> ApiError:
+    """Error del framework (ruta inexistente, método no permitido, cuerpo mal formado).
+
+    Sale como problem+json; `code` sigue el enum del contrato: 404 → job_not_found, otros 4xx →
+    invalid_spec, 5xx → model_error.
+    """
+    base = JobNotFound if status == 404 else InvalidSpec if status < 500 else ModelError
+    err = base(detail)
+    err.status = status
+    return err
+
+
 def problem_response(exc: ApiError) -> JSONResponse:
     headers = {"Retry-After": str(exc.retry_after)} if exc.retry_after is not None else None
     return JSONResponse(exc.problem(), status_code=exc.status, media_type=PROBLEM_JSON,
@@ -80,6 +95,20 @@ def install_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(ApiError)
     async def _api_error(_: Request, exc: ApiError):
         return problem_response(exc)
+
+    @app.exception_handler(StarletteHTTPException)
+    async def _http(_: Request, exc: StarletteHTTPException):
+        text = {404: "La ruta no existe", 405: "Método no permitido"}.get(exc.status_code)
+        resp = problem_response(generic_problem(exc.status_code, text or "Solicitud no válida"))
+        if exc.headers:
+            resp.headers.update(exc.headers)  # p. ej. Allow en 405
+        return resp
+
+    @app.exception_handler(Exception)
+    async def _unexpected(_: Request, exc: Exception):
+        # Sin el texto de la excepción: puede traer rutas o datos; el detalle va al registro.
+        logging.getLogger("gelscope").exception("error no controlado", exc_info=exc)
+        return problem_response(generic_problem(500, "Error interno del servicio"))
 
     @app.exception_handler(RequestValidationError)
     async def _validation(_: Request, exc: RequestValidationError):

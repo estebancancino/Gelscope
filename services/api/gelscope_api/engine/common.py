@@ -150,14 +150,16 @@ def assemble(
             signal = "present" if ln.bands else "absent"
         bands: list[Band] = []
         order = sorted(ln.bands, key=lambda b: b.y_center)
+        position = {id(x): i for i, x in enumerate(ln.bands)}
         for k, b in enumerate(order, 1):
             reasons: list[str] = []
             mw = None
             if calib is not None:
-                known = ln is marker_lane and ln.bands.index(b) in matched
+                known = ln is marker_lane and position[id(b)] in matched
                 if known:
-                    pos = matched.index(ln.bands.index(b))
-                    mw = MolecularWeight(value=float(10 ** calib.log_w[pos]), unit=calib.unit)
+                    pos = matched.index(position[id(b)])
+                    mw = MolecularWeight(value=round(float(10 ** calib.log_w[pos]), 2),
+                                         unit=calib.unit)
                 else:
                     mw = MolecularWeight(value=round(calib.predict(b.y_center), 2),
                                          unit=calib.unit)

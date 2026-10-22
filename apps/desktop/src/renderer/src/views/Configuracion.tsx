@@ -1,5 +1,5 @@
 // Vista Configuración (RF-25, RF-26, RNF-DIS-02).
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { BackupReport, Defaults, ExportFormat, RestoreReport } from '../../../shared/types';
 import { ConfirmDialog, Field, Spinner } from '../components/widgets';
 import { useApp } from '../context';
@@ -15,12 +15,17 @@ export function Configuracion() {
   const [restore, setRestore] = useState<RestoreReport | null>(null);
   const [restoreFrom, setRestoreFrom] = useState<string | null>(null);
 
+  const load = useCallback(
+    () =>
+      orch.loadDefaults().then((c) => {
+        setCfg(c);
+        setWeights(formatWeights(c.marker.weights));
+      }, fail),
+    [orch, fail],
+  );
   useEffect(() => {
-    orch.loadDefaults().then((c) => {
-      setCfg(c);
-      setWeights(formatWeights(c.marker.weights));
-    }, fail);
-  }, [orch, fail]);
+    void load();
+  }, [load]);
 
   if (!cfg) return <section className="view">Cargando configuración…</section>;
   const set = (patch: Partial<Defaults>) => setCfg({ ...cfg, ...patch });
@@ -74,6 +79,9 @@ export function Configuracion() {
     try {
       setRestore(await api.restoreHistory(src));
       if (detail) clearAnalysis();
+      // La base restaurada trae su propia configuración (URL de la API, marcador…): se vuelve a leer.
+      await load();
+      await refreshHealth();
     } catch (e) {
       fail(e);
     } finally {

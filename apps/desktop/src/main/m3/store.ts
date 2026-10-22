@@ -190,6 +190,14 @@ export class LocalStore {
       throw new ValidationError('Los umbrales deben estar entre 0 y 1.');
     }
     if (!/^https?:\/\/.+/i.test(cfg.apiUrl)) throw new ValidationError('La URL de la API no es válida.');
+    const w = cfg.marker?.weights;
+    if (!cfg.marker || !Array.isArray(w) || w.length < 2 || w.some((x) => !Number.isFinite(x) || x <= 0)) {
+      throw new ValidationError('El marcador necesita al menos dos pesos positivos.');
+    }
+    if (!(['bp', 'kDa'] as string[]).includes(cfg.marker.unit)) throw new ValidationError('La unidad del marcador no es válida.');
+    if (!Array.isArray(cfg.exportFormats) || cfg.exportFormats.some((f) => !['pdf', 'csv', 'png'].includes(f))) {
+      throw new ValidationError('Los formatos de exportación no son válidos.');
+    }
     this.tx('configuración', () => {
       this.setConfig('api_url', cfg.apiUrl.replace(/\/+$/, ''));
       this.setConfig('marcador', JSON.stringify(cfg.marker));
