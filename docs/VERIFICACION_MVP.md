@@ -220,7 +220,8 @@ El usuario instaló `Gelscope-Setup-0.1.0.exe` (compilado el 22/10 a las 16:36, 
   1. **El carril 1 queda como «Marcador de peso» aunque la escalera está en el 9.º**: no hay peso molecular y aparece «No hay un marcador de peso válido». Hay que cambiar el tipo del carril en Especificar. **Decisión del equipo (D-83): lo define el analista**; no se propone automáticamente.
   2. Con 13 carriles las etiquetas «Muestra N» del recuadro se superponen en la parte superior de la imagen.
   3. La leyenda de Resultados dice «Corregida (trazo doble)» pero en pantalla se dibuja con trazo grueso violeta.
-- No se probó con marcador real, otras fotos, ni Windows 10/11 limpios.
+- **Segunda ronda, tras reinstalar (instalador del 23/10 14:42, HEAD tras D-83):** el **E2E completo contra el `.exe` instalado pasó 3/3** (incluye «Corregir tipo», D-79). Las 3 fotos reales contra Docker con la U-Net, sin configurar nada: 13 carriles en cada una y 11, 19 y 29 bandas (igual que sin Docker); exportaron PDF, CSV y PNG y el historial conservó el análisis. Resultados muestran la leyenda de herramienta de apoyo y el botón «Corregir tipo» en carriles automáticos.
+- No se probó con marcador real, otras fotos, ni Windows 10/11 limpios. Con esto el criterio 1 del SRS (instalación) queda verificado en **un** equipo con Windows 11, no en uno limpio.
 
 ## 9. Cómo reproducir esta verificación
 
