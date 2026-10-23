@@ -217,7 +217,7 @@ El usuario instaló `Gelscope-Setup-0.1.0.exe` (compilado el 22/10 a las 16:36, 
 - **E2E contra el `.exe` instalado:** la prueba de seguridad del renderer pasó; el flujo principal avanzó por importar → especificar → procesar → resultados → revisar/corregir bandas y falló solo en el paso «Corregir tipo» de un carril automático, que no existía en esa compilación (D-79); la tercera prueba falló en cascada. No es un defecto de la app: el instalador era anterior a ese cambio.
 - **Foto real `1.jpg` con la U-Net en Docker, sin configurar nada** (la URL por defecto `http://localhost:8000`): la barra mostró «Servidor conectado · gelscope-unet»; importó la foto (JPEG 2000×1123); propuso **13 carriles**; analizó (13 carriles, 11 bandas); exportó PDF (≈ 0,9 MB), CSV y PNG; el historial conservó el análisis.
 - **Hallazgos de esa prueba:**
-  1. **El carril 1 queda como «Marcador de peso» aunque la escalera está en el 9.º**: no hay peso molecular y aparece «No hay un marcador de peso válido». Hay que cambiar el tipo del carril en Especificar. (Pendiente: proponer como marcador el carril con más bandas.)
+  1. **El carril 1 queda como «Marcador de peso» aunque la escalera está en el 9.º**: no hay peso molecular y aparece «No hay un marcador de peso válido». Hay que cambiar el tipo del carril en Especificar. **Decisión del equipo (D-83): lo define el analista**; no se propone automáticamente.
   2. Con 13 carriles las etiquetas «Muestra N» del recuadro se superponen en la parte superior de la imagen.
   3. La leyenda de Resultados dice «Corregida (trazo doble)» pero en pantalla se dibuja con trazo grueso violeta.
 - No se probó con marcador real, otras fotos, ni Windows 10/11 limpios.
