@@ -248,7 +248,7 @@ Con `GELSCOPE_HOME=/opt/gelscope` definido. Para comprobar la política de priva
 - **U-Net (opcional):** arquitectura U-Net con encoder ResNet-18 (1 canal, 2 clases), inferencia por mosaicos de 1024 px con solape de 64 px.
   Se activa con `MODEL_PATH`. **No se incluyen pesos**: los de GelGenie (Hugging Face, usuario `mattaq`) hay que descargarlos. Se probaron con 3 fotos reales (carriles correctos, pero omite alguna banda saturada; ver `VERIFICACION_MVP.md` §8.2).
   Con la U-Net la escalera no siempre queda en el carril 1: si el marcador está en otro carril, cambie su tipo a «marcador» en Especificar o el peso molecular saldrá vacío.
-  PyTorch solo CPU: `pip install torch --index-url https://download.pytorch.org/whl/cpu`.
+  PyTorch solo CPU: `pip install torch==2.14.1 torchvision==0.29.1 --index-url https://download.pytorch.org/whl/cpu`.
 - **Ajuste fino:** se hace **fuera de la VPS**, con imágenes que el laboratorio autorice por escrito; solo se copia el archivo de pesos resultante.
   Debe validarse contra los objetivos del SRS (concordancia ≥ 90 %, error de conteo ≤ 1 banda por carril, error de peso ≤ 15 %).
 

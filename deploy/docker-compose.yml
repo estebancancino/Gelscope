@@ -1,0 +1,57 @@
+# Gelscope · API en Docker. Desde la carpeta deploy/:
+#   docker compose up -d --build                   # API en http://127.0.0.1:8000 (solo desde este equipo)
+#   docker compose --profile proxy up -d --build   # además Caddy con HTTPS (define GELSCOPE_DOMAIN en .env)
+# Variables opcionales (archivo .env junto a este): WITH_MODEL=1, MODEL_FILE, MODEL_SHA256, GELSCOPE_DOMAIN.
+name: gelscope
+
+services:
+  api:
+    build:
+      context: ../services/api
+      args:
+        WITH_MODEL: ${WITH_MODEL:-0}
+    image: gelscope-api:local
+    restart: unless-stopped
+    environment:
+      GELSCOPE_HOME: /data
+      MAX_IMAGE_BYTES: ${MAX_IMAGE_BYTES:-52428800}
+      MAX_IMAGE_PIXELS: ${MAX_IMAGE_PIXELS:-100000000}
+      MAX_DECODED_BYTES: ${MAX_DECODED_BYTES:-400000000}
+      JOB_TTL_SECONDS: ${JOB_TTL_SECONDS:-3600}
+      PURGE_INTERVAL_SECONDS: ${PURGE_INTERVAL_SECONDS:-300}
+      MODEL_PATH: ${MODEL_FILE:+/models/${MODEL_FILE}}
+      MODEL_SHA256: ${MODEL_SHA256:-}
+    volumes:
+      - gelscope-data:/data
+      - ${MODEL_DIR:-./models}:/models:ro     # pesos de la U-Net (opcional, nunca dentro de la imagen)
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000"    # solo loopback: para otros equipos use el perfil «proxy»
+    mem_limit: 3g                             # equivalente al MemoryMax=3G de systemd
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m                        # el multipart de Starlette pasa por el temporal
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
+  caddy:
+    image: caddy:2
+    profiles: [proxy]
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      GELSCOPE_DOMAIN: ${GELSCOPE_DOMAIN:-localhost}   # con «localhost» Caddy usa su CA interna
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile.docker:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  gelscope-data:
+  caddy-data:
+  caddy-config:

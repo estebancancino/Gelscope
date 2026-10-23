@@ -55,7 +55,7 @@ El motor clásico (por defecto) **no necesita PyTorch**. Para la U-Net, instale 
 versión por defecto de `pip` descarga cientos de MB de librerías CUDA que aquí no sirven.
 
 ```bash
-sudo -u gelscope /opt/gelscope/venv/bin/pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/cpu
+sudo -u gelscope /opt/gelscope/venv/bin/pip install torch==2.14.1 torchvision==0.29.1 --index-url https://download.pytorch.org/whl/cpu
 sudo -u gelscope /opt/gelscope/venv/bin/pip install -r /opt/gelscope/app/requirements-model.txt
 ```
 
@@ -102,6 +102,27 @@ sudo systemctl reload caddy
 
 El `Caddyfile` acepta cuerpos de hasta 51 MiB (50 MiB de imagen + metadatos), exige TLS 1.2 o superior
 (RNF-SEG-01) y solo enruta `/v1/*`.
+
+### 3.5 Alternativa: Docker (solo la API)
+
+`services/api/Dockerfile` y `deploy/docker-compose.yml` ejecutan la API en un contenedor (Python 3.12, usuario sin privilegios, sistema de archivos de solo lectura salvo `/data`, 3 GB de memoria como `MemoryMax`). La app de escritorio **no** va en Docker: es de Windows.
+
+```bash
+cd deploy
+docker compose up -d --build                    # motor clásico; API en http://127.0.0.1:8000 (solo este equipo)
+```
+
+Con la U-Net (PyTorch CPU en la imagen, ≈ 1,9 GB; los pesos se montan, no se incluyen):
+
+```bash
+export WITH_MODEL=1 MODEL_DIR=/ruta/a/los/pesos MODEL_FILE=universal_dec2023_checkpoint.pth   # opcional: MODEL_SHA256
+docker compose up -d --build
+curl http://127.0.0.1:8000/v1/health            # "model":{"name":"gelscope-unet",...} y "status":"ok"
+```
+
+Con HTTPS y un dominio (Caddy en otro contenedor): defina `GELSCOPE_DOMAIN` en `deploy/.env` y use `docker compose --profile proxy up -d`. Sin dominio (`localhost`) Caddy usa su propia CA y solo sirve para probar. Los datos (cola, temporales, registros) quedan en el volumen `gelscope-data`; la CLI se usa con `docker compose exec api python -m gelscope_admin status`. La API usa el puerto 8000 solo en la interfaz local; para otros equipos use el perfil `proxy`.
+
+Probado en Docker Desktop (Windows, motor Linux): health, un análisis completo con el motor clásico, una foto real con la U-Net (13 carriles, igual que sin Docker, ≈ 2,6 s y ≈ 520 MB) y Caddy con certificado local. **No probado:** una VPS real ni el límite de memoria con una imagen de 100 MP.
 
 ## 4. Verificación
 

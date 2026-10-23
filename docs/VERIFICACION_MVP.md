@@ -116,7 +116,7 @@ Tres repeticiones.
 1. **Datos reales del laboratorio:** validar el motor (RNF-CAL-01 a 03), calibrar umbrales de calidad (D-28) y decidir bp/kDa y el marcador
    real (el marcador de fábrica es un ejemplo, D-05).
 2. **U-Net:** los pesos de GelGenie cargan y se probaron con 3 fotos (§8.2); falta medir tiempo/RAM en una VPS de 4 vCPU (ver §8.3) y validar con datos del laboratorio.
-3. **VPS:** probar `deploy/` (Caddy, systemd, TLS), medir 50 MB con 4 vCPU/4 GB y la purga a la hora real.
+3. **VPS:** (la API también corre en Docker, probado en Docker Desktop: D-82, DEPLOY §3.5) probar `deploy/` (Caddy, systemd, TLS), medir 50 MB con 4 vCPU/4 GB y la purga a la hora real.
 4. **Windows:** ejecutar el instalador en Windows 10 y 11 limpios; considerar firma de código e ícono propio.
 5. **Sin autenticación** (decisión del equipo): restringir el acceso por red hasta definir un mecanismo.
 6. **Rotación:** desde D-74 las coordenadas vuelven a la imagen original (probado con gel sintético en ClassicEngine y UNetEngine); la caja del carril es aproximada en los extremos y la vista previa de Especificar no se gira.
