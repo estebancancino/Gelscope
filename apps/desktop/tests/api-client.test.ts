@@ -254,7 +254,24 @@ describe('getJobResult (RF-08 a RF-15)', () => {
     delete bad.lanes;
     const bad2 = makeResult();
     (bad2.lanes[0].bands[0] as unknown as Record<string, unknown>).yCenter = 'arriba';
-    for (const body of [bad, bad2, [], 'x']) {
+    const mutate = (fn: (r: ReturnType<typeof makeResult>) => void): unknown => {
+      const r = makeResult();
+      fn(r);
+      return r;
+    };
+    const rec = (o: unknown): Record<string, unknown> => o as Record<string, unknown>;
+    const malos = [
+      mutate((r) => { r.appliedSpec = {} as typeof r.appliedSpec; }),
+      mutate((r) => { r.appliedSpec.bandThreshold = 1.5; }),
+      mutate((r) => { rec(r).summary = {}; }),
+      mutate((r) => { rec(r).warnings = [{}]; }),
+      mutate((r) => { rec(r).warnings = [{ code: 'otro', message: 'x' }]; }),
+      mutate((r) => { r.lanes[0].confidence = 1.2; }),
+      mutate((r) => { r.lanes[0].bands[0].confidence = -0.1; }),
+      mutate((r) => { r.lanes[0].box.width = 0; }),
+      mutate((r) => { r.lanes[0].reasons = [1] as unknown as string[]; }),
+    ];
+    for (const body of [bad, bad2, ...malos, [], 'x']) {
       handler = (_q, res) => json(res, 200, body);
       await expect(client().c.getJobResult(JOB)).rejects.toBeInstanceOf(InvalidResponseError);
     }

@@ -187,6 +187,55 @@ def test_purga_de_huerfanos_respeta_la_subida_en_curso(tmp_path):
     assert not store.job_dir(job).exists()  # liberada y sin fila: huérfana
 
 
+def test_subida_simultanea_mismo_jobid_responde_503_con_retry_after(client):
+    from conftest import form, png_bytes
+    data = png_bytes()
+    job_id, req = form(data)
+    with client.app.state.store.reserve(job_id):  # otra subida con ese id está en curso
+        r = client.post("/v1/jobs", **req)
+    assert r.status_code == 503
+    assert r.json()["code"] == "service_unavailable"
+    assert r.headers["retry-after"] == "1"
+    assert client.post("/v1/jobs", **form(data, job_id=job_id)[1]).status_code == 202  # liberada
+
+
+def test_multipart_grande_se_vuelca_dentro_de_tmp_y_no_queda_nada(client):
+    import tempfile
+    from pathlib import Path
+
+    from conftest import form, png_bytes, tmp_files
+    uploads = client.settings.tmp_dir / "_uploads"
+    assert Path(tempfile.gettempdir()) == uploads  # Starlette crea sus temporales aquí
+    seen: list[str] = []
+    store = client.app.state.store
+    original = store.save_upload
+
+    def spy(job_id, src, max_bytes):
+        seen.extend(str(p) for p in uploads.iterdir())  # el spool de >1 MiB ya está en disco
+        return original(job_id, src, max_bytes)
+
+    store.save_upload = spy
+    _, req = form(png_bytes(width=1000, height=700))  # ruido: ~2 MB, supera el 1 MiB del spool
+    client.post("/v1/jobs", **req)  # las dimensiones declaradas no coinciden (415): da igual
+    assert seen, "el multipart de 2 MB debió volcarse a tmp/_uploads"
+    assert list(uploads.iterdir()) == []  # Starlette lo cierra al terminar la petición
+    assert all(uploads not in p.parents for p in tmp_files(client))
+
+
+def test_arranque_barre_multipart_huerfano_y_purga_no_lo_cuenta_como_trabajo(tmp_path):
+    import time
+
+    from gelscope_api.jobs_repo import JobsRepo
+    from gelscope_api.temp_store import TempStore, purge_expired
+    store = TempStore(tmp_path / "tmp")
+    stale = store.uploads_dir / "tmpabc"
+    stale.write_bytes(b"x")
+    purge_expired(JobsRepo(tmp_path / "j.db", time.time), store, time.time())
+    assert stale.exists() and store.job_dirs() == []  # reciente: ni se borra ni es un trabajo
+    store.route_system_temp_here()
+    assert not stale.exists()
+
+
 def test_purga_con_gracia_no_borra_carpetas_recientes(tmp_path):
     import time
 

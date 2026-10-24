@@ -104,7 +104,7 @@ def test_api_con_classic_engine_de_punta_a_punta(make_client, gel_png):
     assert body["model"]["name"] == "gelscope-classic" and body["summary"]["laneCount"] == 8
     assert body["lanes"][1]["bands"][0]["molecularWeight"]["unit"] == "bp"
     c.delete(f"/v1/jobs/{job}")
-    assert not list(c.settings.tmp_dir.iterdir())
+    assert not c.app.state.store.job_dirs()
 
 
 def test_extract_state_dict_acepta_checkpoints_de_gelgenie_y_otros_formatos():

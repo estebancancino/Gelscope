@@ -13,7 +13,7 @@ Todo está en `docs/`. Si algo de este prompt contradice esos archivos, este pro
 | Archivo | Qué contiene |
 |---|---|
 | `docs/SRS_Gelscope_0.1.0.pdf` | Requisitos RF-01 a RF-27 y RNF. Lee las secciones 3.1 a 3.4, 4.1 y 4.5 completas. |
-| `docs/contrato_de_funciones_v0.1.md` | Módulos M1 a M6, firmas de funciones, tipos compartidos y estados. |
+| `docs/contrato_de_funciones_v0.2.md` | Módulos M1 a M6, firmas de funciones, tipos compartidos y estados. |
 | `docs/openapi.yaml` | Contrato exacto de los 5 endpoints de la API. Es vinculante: respeta rutas, esquemas y códigos de error. |
 | `docs/gelscope_schema.sql` | Esquema SQLite de la app de escritorio. Úsalo tal cual como primera migración. |
 | `docs/diagramas/` | C4 (contexto, contenedores, componentes, despliegue), casos de uso, BPMN, dominio y base de datos. |

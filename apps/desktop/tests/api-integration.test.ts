@@ -104,7 +104,8 @@ describe.skipIf(!python)('M1 contra la API real', () => {
     await client.cancelJob(jobId);
     await client.cancelJob(jobId); // idempotente
     const tmpRoot = join(home, 'tmp');
-    expect(existsSync(tmpRoot) ? readdirSync(tmpRoot) : []).toEqual([]);
+    // `_uploads` es la carpeta de multipart de la API (D-84): sin carpetas de trabajos ni archivos
+    expect((existsSync(tmpRoot) ? readdirSync(tmpRoot) : []).filter((n) => n !== '_uploads')).toEqual([]);
   }, 60_000);
 
   it('task = lanes con copia sin especificación', async () => {

@@ -311,7 +311,7 @@ def test_jobid_se_normaliza_a_forma_canonica(client):
         _, again = post(client, data, job_id=variant)
         assert again.status_code == 200 and again.json()["jobId"] == job_id
     assert client.get(f"/v1/jobs/{job_id.upper()}").json()["jobId"] == job_id
-    assert len(list(client.settings.tmp_dir.iterdir())) <= 1  # una sola carpeta
+    assert len(client.app.state.store.job_dirs()) <= 1  # una sola carpeta
 
 
 def test_jobid_mal_formado_en_get_y_delete_da_404(client):

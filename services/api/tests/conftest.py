@@ -98,4 +98,6 @@ def client(make_client):
 
 
 def tmp_files(client):
-    return [p for p in client.settings.tmp_dir.rglob("*")]
+    """Archivos y carpetas de trabajos en tmp/ (sin la carpeta de multipart `_uploads`)."""
+    uploads = client.settings.tmp_dir / "_uploads"
+    return [p for p in client.settings.tmp_dir.rglob("*") if p != uploads and uploads not in p.parents]

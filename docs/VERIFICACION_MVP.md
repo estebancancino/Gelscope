@@ -98,7 +98,7 @@ Tres repeticiones.
 | RNF-DIS-02 (red interrumpida) | ✅ | `api-client.test.ts` (reintento con el mismo `jobId`), `renderer.test.ts` (reanudar sin duplicar). |
 | RNF-USA-01 (30 min de capacitación) | ❌ | Requiere prueba de usabilidad con analistas. |
 | RNF-USA-02 (no solo color) | 🟡 | Estados con símbolo, texto y estilo de trazo (UI, PNG y leyenda). **No se hizo la revisión visual en escala de grises** exigida por el SRS (solo se comprobó que el PNG tiene distintos niveles de gris). |
-| RNF-MAN-01 (módulos y contratos) | 🟡 | Módulos separados y `docs/DECISIONES.md` registra los cambios, pero varios se documentaron **después** (D-70, D-67) y `contrato_de_funciones_v0.1.md` no se actualizó: sus firmas divergen y las funciones M2 (`classifyLanes`, `estimateMolecularWeight`, `flagQuestionable`, `preprocess`) no existen con esos nombres. Ninguna prueba compara `openapi.yaml` con el código. |
+| RNF-MAN-01 (módulos y contratos) | 🟡 | Módulos separados y `docs/DECISIONES.md` registra los cambios, pero varios se documentaron **después** (D-70, D-67) y el contrato se actualizó después en `contrato_de_funciones_v0.2.md` (D-84); las funciones M2 (`classifyLanes`, `estimateMolecularWeight`, `flagQuestionable`, `preprocess`) son etapas internas de `Engine.analyze`, no funciones con esos nombres. Ninguna prueba compara `openapi.yaml` con el código. |
 | RNF-MAN-02 (logs sin imágenes) | ✅ | `main.test.ts` (logger) y `test_api.py`; formato con fecha, módulo y `jobId`. |
 | RNF-POR-01 (Windows 10/11) | 🟡 | Ver criterio 1. |
 | RNF-POR-02 (evitar bloqueos para Linux) | 🟡 | La API corre en Windows y es portable; la app se desarrolló en Windows. No se probó en Linux/macOS. |

@@ -1,5 +1,7 @@
 # Gelscope — Contrato de funciones v0.1
 
+> **Sustituido por [`contrato_de_funciones_v0.2.md`](contrato_de_funciones_v0.2.md)** (D-84). Se conserva como referencia histórica.
+
 Oct 9, 2026 · @tefi
 
 ## Propósito y convenciones

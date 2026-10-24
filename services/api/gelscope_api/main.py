@@ -58,6 +58,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
     setup_logging(settings.logs_dir)
     repo = JobsRepo(settings.db_path, clock)
     store = TempStore(settings.tmp_dir)
+    store.route_system_temp_here()  # RNF-SEG-02: ni los multipart grandes salen de tmp/
     engine_issue = None
     if engine is None:
         engine, engine_issue = select_engine(settings)

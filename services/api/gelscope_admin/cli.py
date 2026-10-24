@@ -18,7 +18,7 @@ from gelscope_api.config import Settings
 from gelscope_api.engine.classic import ClassicEngine
 from gelscope_api.errors import ApiError
 from gelscope_api.jobs_repo import Job, JobsRepo, iso
-from gelscope_api.temp_store import TempStore, purge_expired, purge_job
+from gelscope_api.temp_store import UPLOADS_DIRNAME, TempStore, purge_expired, purge_job
 
 EXIT_OK, EXIT_ERROR, EXIT_NOT_FOUND = 0, 1, 2
 
@@ -73,7 +73,8 @@ def cmd_status(args: argparse.Namespace) -> int:
         "runningJob": _job_dict(running, now, tmp) if running else None,
         "jobsByState": counts,
         "model": model_info(settings),
-        "tmpDirs": len([p for p in tmp.iterdir() if p.is_dir()]) if tmp.is_dir() else 0,
+        "tmpDirs": (len([p for p in tmp.iterdir() if p.is_dir() and p.name != UPLOADS_DIRNAME])
+                    if tmp.is_dir() else 0),
         "jobTtlSeconds": settings.job_ttl_seconds,
     }
     if args.json:

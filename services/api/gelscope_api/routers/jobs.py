@@ -92,13 +92,13 @@ async def submit_job(
         raise ServiceUnavailable("La cola está llena", jobId, retry_after=30)
 
     try:
-        reservation = st.store.reserve(jobId)
+        # `reserve` es un administrador de contexto: UploadInProgress se lanza al entrar
+        with st.store.reserve(jobId):
+            return await _receive_and_create(st, jobId, task, meta, parsed_spec, image)
     except UploadInProgress:
         # el reintento del cliente (mismo jobId) recibe el 200 idempotente al terminar la primera
         raise ServiceUnavailable("Hay otra subida en curso con el mismo jobId", jobId,
                                  retry_after=1) from None
-    with reservation:
-        return await _receive_and_create(st, jobId, task, meta, parsed_spec, image)
 
 
 async def _receive_and_create(st, jobId: str, task: str, meta: JobMetadata,

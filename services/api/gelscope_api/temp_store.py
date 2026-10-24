@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import shutil
+import tempfile
 import threading
 import time
 from collections.abc import Iterator
@@ -14,6 +15,7 @@ from .errors import ImageTooLarge
 from .jobs_repo import Job, JobsRepo
 
 CHUNK = 1024 * 1024
+UPLOADS_DIRNAME = "_uploads"  # no es un UUID: nunca coincide con la carpeta de un trabajo
 FORMAT_MAGIC = {
     "tiff": (b"II*\x00", b"MM\x00*", b"II+\x00", b"MM\x00+"),
     "png": (b"\x89PNG\r\n\x1a\n",),
@@ -39,6 +41,28 @@ class TempStore:
         root.mkdir(parents=True, exist_ok=True)
         self._reserved: set[str] = set()
         self._lock = threading.Lock()
+        # Starlette vuelca a disco las partes multipart de más de 1 MiB antes de llamar al
+        # handler: se dirigen aquí (dentro de tmp/, RNF-SEG-02) y no al temporal del sistema.
+        self.uploads_dir = root / UPLOADS_DIRNAME
+        self.uploads_dir.mkdir(parents=True, exist_ok=True)
+
+    def route_system_temp_here(self) -> None:
+        """Dirige los temporales de Starlette a `uploads_dir`. Solo el proceso del servidor lo
+        llama (borra lo que haya: al arrancar no hay subidas en curso)."""
+        self.sweep_uploads(0)
+        tempfile.tempdir = str(self.uploads_dir)
+
+    def sweep_uploads(self, older_than_seconds: float) -> None:
+        """Borra temporales multipart huérfanos (normalmente Starlette los cierra al terminar)."""
+        if not self.uploads_dir.is_dir():
+            return
+        limit = time.time() - older_than_seconds
+        for p in self.uploads_dir.iterdir():
+            try:
+                if p.is_file() and p.stat().st_mtime <= limit:
+                    p.unlink()
+            except OSError:  # en uso (Windows) o ya borrado: se reintenta en la próxima purga
+                continue
 
     @contextmanager
     def reserve(self, job_id: str) -> Iterator[None]:
@@ -104,7 +128,7 @@ class TempStore:
         return not self.job_dir(job_id).exists()
 
     def job_dirs(self) -> list[str]:
-        return [p.name for p in self.root.iterdir() if p.is_dir()]
+        return [p.name for p in self.root.iterdir() if p.is_dir() and p.name != UPLOADS_DIRNAME]
 
 
 def purge_job(repo: JobsRepo, store: TempStore, job_id: str, target: str = "cancelled") -> Job:
@@ -138,5 +162,6 @@ def purge_expired(repo: JobsRepo, store: TempStore, now: float,
                 except OSError:
                     continue
             store.delete_job(name)
+    store.sweep_uploads(max(orphan_grace_seconds, 3600))
     repo.forget_before(now - retain_seconds)
     return n

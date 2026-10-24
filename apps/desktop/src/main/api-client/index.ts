@@ -80,35 +80,86 @@ function need(cond: boolean, what: string): asserts cond {
   if (!cond) throw new InvalidResponseError(`Respuesta del servidor no válida: ${what}`);
 }
 
-const isBox = (b: unknown): boolean =>
-  isObj(b) && ['x', 'y', 'width', 'height'].every((k) => typeof b[k] === 'number');
+const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const isInt = (v: unknown, min: number): boolean => Number.isInteger(v) && (v as number) >= min;
+const isUnit = (v: unknown): boolean => isNum(v) && v >= 0 && v <= 1;
 
-/** Valida la estructura mínima del resultado contra el esquema de la API. */
+/** Box del OpenAPI: enteros, x e y ≥ 0, ancho y alto ≥ 1. */
+const isBox = (b: unknown): boolean =>
+  isObj(b) && isInt(b.x, 0) && isInt(b.y, 0) && isInt(b.width, 1) && isInt(b.height, 1);
+
+const WARNING_CODES = ['no_valid_marker', 'saturated_image', 'blurry_image', 'incomplete_gel'];
+const LANE_TYPES = ['marker', 'control', 'sample', 'empty', 'excluded'];
+const isStrings = (v: unknown): boolean => Array.isArray(v) && v.every((x) => typeof x === 'string');
+
+/** Schema `Spec` del OpenAPI (la spec aplicada que devuelve la API). */
+function assertSpec(spec: unknown): void {
+  need(isObj(spec), 'appliedSpec');
+  need(isUnit(spec.bandThreshold) && isUnit(spec.questionableThreshold), 'appliedSpec.umbrales');
+  need(spec.rotationDeg === undefined || (isNum(spec.rotationDeg) && Math.abs(spec.rotationDeg) <= 45), 'appliedSpec.rotationDeg');
+  need(spec.crop === undefined || isBox(spec.crop), 'appliedSpec.crop');
+  need(spec.noiseZone === undefined || isBox(spec.noiseZone), 'appliedSpec.noiseZone');
+  need(spec.laneCount === undefined || (isInt(spec.laneCount, 1) && (spec.laneCount as number) <= 200), 'appliedSpec.laneCount');
+  const seps = spec.laneSeparatorsX;
+  need(seps === undefined || (Array.isArray(seps) && seps.length <= 200 && seps.every((x) => isInt(x, 0))), 'appliedSpec.laneSeparatorsX');
+  const lanes = spec.lanes;
+  need(
+    lanes === undefined ||
+      (Array.isArray(lanes) &&
+        lanes.length <= 200 &&
+        lanes.every((l) => isObj(l) && isInt(l.index, 1) && LANE_TYPES.includes(l.type as string))),
+    'appliedSpec.lanes',
+  );
+  const m = spec.marker;
+  need(
+    m === undefined ||
+      m === null ||
+      (isObj(m) &&
+        typeof m.name === 'string' &&
+        (m.unit === 'bp' || m.unit === 'kDa') &&
+        Array.isArray(m.weights) &&
+        m.weights.every((w) => isNum(w) && w > 0)),
+    'appliedSpec.marker',
+  );
+}
+
+/** Valida el resultado contra el esquema `AnalysisResult` del OpenAPI (campos, tipos y límites). */
 export function assertAnalysisResult(v: unknown): asserts v is AnalysisResult {
   need(isObj(v), 'resultado');
   need(typeof v.jobId === 'string', 'jobId');
   need(v.task === 'lanes' || v.task === 'full', 'task');
   need(isObj(v.model) && typeof v.model.name === 'string' && typeof v.model.version === 'string', 'model');
-  need(isObj(v.image) && typeof v.image.width === 'number' && typeof v.image.height === 'number', 'image');
-  need(isObj(v.appliedSpec), 'appliedSpec');
+  need(isObj(v.image) && isInt(v.image.width, 1) && isInt(v.image.height, 1), 'image');
+  assertSpec(v.appliedSpec);
   need(Array.isArray(v.lanes), 'lanes');
   need(Array.isArray(v.warnings), 'warnings');
-  need(isObj(v.summary), 'summary');
+  for (const w of v.warnings as unknown[]) {
+    need(isObj(w) && WARNING_CODES.includes(w.code as string) && typeof w.message === 'string', 'advertencia');
+  }
+  const sm = v.summary;
+  need(
+    isObj(sm) &&
+      isInt(sm.laneCount, 0) &&
+      isInt(sm.bandCount, 0) &&
+      isInt(sm.questionableCount, 0) &&
+      (sm.markerLaneIndex === undefined || sm.markerLaneIndex === null || isInt(sm.markerLaneIndex, 1)),
+    'summary',
+  );
   for (const lane of v.lanes as unknown[]) {
     need(isObj(lane), 'carril');
-    need(typeof lane.index === 'number' && isBox(lane.box), 'carril.index/box');
-    need(['marker', 'control', 'sample', 'empty', 'excluded'].includes(lane.type as string), 'carril.type');
+    need(isInt(lane.index, 1) && isBox(lane.box), 'carril.index/box');
+    need(LANE_TYPES.includes(lane.type as string), 'carril.type');
     need(['present', 'absent', 'empty', 'excluded'].includes(lane.signal as string), 'carril.signal');
-    need(typeof lane.confidence === 'number' && typeof lane.questionable === 'boolean', 'carril.confidence');
-    need(Array.isArray(lane.reasons) && Array.isArray(lane.bands), 'carril.bands');
+    need(isUnit(lane.confidence) && typeof lane.questionable === 'boolean', 'carril.confidence');
+    need(isStrings(lane.reasons) && Array.isArray(lane.bands), 'carril.bands');
     for (const band of lane.bands as unknown[]) {
       need(isObj(band), 'banda');
       need(typeof band.id === 'string' && isBox(band.box), 'banda.id/box');
-      need(typeof band.yCenter === 'number' && typeof band.confidence === 'number', 'banda.yCenter');
-      need(typeof band.questionable === 'boolean' && Array.isArray(band.reasons), 'banda.questionable');
+      need(isNum(band.yCenter) && isUnit(band.confidence), 'banda.yCenter/confidence');
+      need(typeof band.questionable === 'boolean' && isStrings(band.reasons), 'banda.questionable');
       const mw = band.molecularWeight;
       need(
-        mw === null || (isObj(mw) && typeof mw.value === 'number' && (mw.unit === 'bp' || mw.unit === 'kDa')),
+        mw === null || (isObj(mw) && isNum(mw.value) && (mw.unit === 'bp' || mw.unit === 'kDa')),
         'banda.molecularWeight',
       );
     }
