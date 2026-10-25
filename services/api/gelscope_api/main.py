@@ -70,8 +70,8 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
         try:
             yield
         finally:
-            await runner.stop()
-            repo.close()
+            if await runner.stop():
+                repo.close()  # con el hilo del motor aún vivo la base se deja abierta (D-85)
 
     app = FastAPI(title="Gelscope - API de análisis", version=settings.api_version,
                   lifespan=lifespan)

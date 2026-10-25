@@ -47,9 +47,12 @@ class JobRunner:
         self._tasks = [asyncio.create_task(self._loop()), asyncio.create_task(self._purge_loop())]
         self._wake.set()  # retoma los trabajos queued
 
-    async def stop(self, timeout: float = 10.0) -> None:
+    async def stop(self, timeout: float = 30.0) -> bool:
         """Detiene los bucles y espera al hilo del motor: se pide cancelar el trabajo en curso (el
-        motor lo revisa entre etapas y mosaicos) para no cerrar la base con el hilo vivo."""
+        motor lo revisa entre etapas y mosaicos) para no cerrar la base con el hilo vivo.
+
+        Devuelve True si el hilo terminó. Si no, el llamador NO debe cerrar la base: el hilo aún
+        escribe progreso y estado (al reiniciar, `recover()` marca ese trabajo como failed)."""
         for t in self._tasks:
             t.cancel()
         for t in self._tasks:
@@ -63,7 +66,9 @@ class JobRunner:
                     self.repo.apply_delete(jid, "cancelled")
             _, pending = await asyncio.wait({fut}, timeout=timeout)
             if pending:
-                log.warning("el motor no terminó en %.0f s al cerrar", timeout)
+                log.error("el motor no terminó en %.0f s al cerrar; no se cierra la base", timeout)
+                return False
+        return True
 
     def wake(self) -> None:
         if self._wake is not None:

@@ -158,7 +158,10 @@ export async function restoreHistory(store: LocalStore, src: string): Promise<Re
   await mkdir(oldDir, { recursive: true });
   try {
     await cp(join(src, 'gelscope.db'), join(staging, 'gelscope.db'));
-    await cp(join(src, 'imagenes'), join(staging, 'imagenes'), { recursive: true }).catch(async () => {
+    // Solo se tolera que el respaldo no tenga carpeta de imágenes (ya figuran en `missingFiles`);
+    // cualquier otro fallo (permisos, disco lleno, lectura) aborta y deja el historial intacto.
+    await cp(join(src, 'imagenes'), join(staging, 'imagenes'), { recursive: true }).catch(async (e: NodeJS.ErrnoException) => {
+      if (e.code !== 'ENOENT') throw e;
       await mkdir(join(staging, 'imagenes'), { recursive: true });
     });
     // Valida y migra la copia antes de tocar nada.

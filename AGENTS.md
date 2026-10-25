@@ -16,7 +16,7 @@ Fuentes de verdad en `docs/` (SRS, contrato de funciones, `openapi.yaml`, `gelsc
 - Cambios a `openapi.yaml`, al esquema SQL o a firmas del contrato: proponer y documentar primero (en `docs/DECISIONES.md`); nunca en silencio.
 - Cada función pública lleva una prueba. Cada requisito implementado se anota con su ID (RF-xx/RNF-xx) en comentario o docstring.
 - El renderer nunca accede a SQLite, disco ni red: solo la API tipada de `preload` (`contextIsolation: true`, `nodeIntegration: false`).
-- Logs sin imágenes ni su contenido (RNF-MAN-02). Imágenes nunca fuera de `tmp/<jobId>/` en la VPS ni usadas para entrenamiento.
+- Logs sin imágenes ni su contenido (RNF-MAN-02). Imágenes nunca fuera de `tmp/` en la VPS: en `tmp/<jobId>/`, salvo los multipart grandes en curso, que Starlette vuelca en `tmp/_uploads/` hasta que termina la petición (D-84); nunca usadas para entrenamiento.
 - Fuera de alcance: autenticación, E1, E2, E4, E5, entrenamiento, panel web.
 
 ## Comandos

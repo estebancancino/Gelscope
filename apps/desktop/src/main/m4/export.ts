@@ -1,5 +1,6 @@
 // M4 · exportación. Trabaja solo con datos locales (RNF-DIS-01): no usa la red.
-import { mkdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { mkdir, open, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ExportBlockedError, ExportError, GelscopeError } from '../../shared/errors';
 import type { AnalysisDetail, ExportFormat, ExportReport, ExportRequest, ExportedFile } from '../../shared/types';
@@ -19,7 +20,7 @@ export function assertExportable(detail: AnalysisDetail): void {
 }
 
 async function writeAtomic(dest: string, data: Buffer): Promise<void> {
-  const tmp = `${dest}.part`;
+  const tmp = `${dest}.${randomUUID().slice(0, 8)}.part`; // único: dos exportaciones no comparten temporal
   try {
     await writeFile(tmp, data);
     await rename(tmp, dest);
@@ -60,14 +61,20 @@ export async function exportPng(detail: AnalysisDetail, dest: string): Promise<s
 
 const safe = (s: string): string => s.replace(/[^\p{L}\p{N}._-]+/gu, '_').replace(/^_+|_+$/g, '').slice(0, 60) || 'analisis';
 
-async function exists(p: string): Promise<boolean> {
-  return stat(p).then(() => true, () => false);
-}
-
-async function uniqueName(folder: string, base: string, ext: string): Promise<string> {
-  let name = `${base}.${ext}`;
-  for (let i = 2; await exists(join(folder, name)); i++) name = `${base}_${i}.${ext}`;
-  return name;
+/**
+ * Reserva un nombre libre creándolo de forma exclusiva (`wx`): dos exportaciones simultáneas del
+ * mismo análisis no pueden elegir el mismo destino. El archivo vacío se reemplaza al escribir.
+ */
+async function reserveName(folder: string, base: string, ext: string): Promise<string> {
+  for (let i = 1; ; i++) {
+    const name = i === 1 ? `${base}.${ext}` : `${base}_${i}.${ext}`;
+    try {
+      await (await open(join(folder, name), 'wx')).close();
+      return name;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
+    }
+  }
 }
 
 /**
@@ -87,12 +94,14 @@ export async function exportAll(
   const stamp = exportedAt.slice(0, 19).replace(/[-:]/g, '').replace('T', '-');
   const base = `${safe(detail.analysis.sampleCode)}_${stamp}`;
   const created: ExportedFile[] = [];
+  const reserved: string[] = []; // reservas vacías: se borran si la exportación falla
   try {
     await mkdir(req.destFolder, { recursive: true });
     const wanted = [...new Set(req.formats)] as ExportFormat[];
     for (const format of wanted) {
-      const fileName = await uniqueName(req.destFolder, base, format);
+      const fileName = await reserveName(req.destFolder, base, format);
       const path = join(req.destFolder, fileName);
+      reserved.push(path);
       if (format === 'pdf') await exportPdf(detail, path);
       else if (format === 'csv') await exportCsv(detail, path, { bom: req.csvBom ?? true });
       else await exportPng(detail, path);
@@ -102,7 +111,7 @@ export async function exportAll(
     logger.info('exportación completada', { analysisId: req.analysisId, formats: wanted.join(',') });
     return { destFolder: req.destFolder, files: created, exportedAt };
   } catch (e) {
-    for (const f of created) await rm(f.path, { force: true }).catch(() => undefined);
+    for (const p of reserved) await rm(p, { force: true }).catch(() => undefined);
     const message = e instanceof Error ? e.message : String(e);
     try {
       store.recordExport(req.analysisId, req.destFolder, [], message);

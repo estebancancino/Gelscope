@@ -279,3 +279,42 @@ def test_cerrar_la_api_espera_al_hilo_del_motor_y_lo_cancela(tmp_path):
         assert started.wait(5)
     # al salir del contexto (lifespan) el hilo ya terminó: no queda vivo con la base cerrada
     assert finished.is_set()
+
+
+def test_si_el_motor_no_termina_al_cerrar_no_se_cierra_la_base(tmp_path):
+    import threading
+
+    from conftest import form, png_bytes
+
+    from gelscope_api.engine.base import Engine
+
+    started, release = threading.Event(), threading.Event()
+
+    class Stubborn(Engine):  # ignora la cancelación hasta que la prueba lo libere
+        name, version, loaded = "terco", "0", True
+
+        def analyze(self, image, spec, task, on_progress, is_cancelled):
+            started.set()
+            release.wait(10)
+            on_progress("bands", 0.5)  # escribe en la base después del cierre pedido
+            from gelscope_api.engine.base import JobCancelled
+            raise JobCancelled
+
+    s = Settings(home=tmp_path / "h", purge_interval_seconds=3600)
+    app = create_app(s, Stubborn())
+    runner = app.state.runner
+    original = runner.stop
+    results = []
+
+    async def short_stop():
+        results.append(await original(timeout=0.3))
+        return results[-1]
+
+    runner.stop = short_stop
+    with TestClient(app) as c:
+        _, kw = form(png_bytes(4))
+        assert c.post("/v1/jobs", **kw).status_code == 202
+        assert started.wait(5)
+    assert results == [False]
+    app.state.repo.counts()  # la base sigue abierta: no lanza ProgrammingError
+    release.set()

@@ -187,6 +187,25 @@ describe('exportAll (RF-24) y bloqueo por resultado obsoleto (RF-17)', () => {
     expect(readdirSync(dest)).toHaveLength(2);
   });
 
+  it('dos exportaciones simultáneas del mismo análisis no comparten destino ni temporal', async () => {
+    const { store, id } = await reviewed();
+    const dest = join(tmpDir(), 'salida');
+    const req = { analysisId: id, formats: ['csv', 'png'] as ('csv' | 'png')[], destFolder: dest };
+    const [a, b] = await Promise.all([exportAll(req, store), exportAll(req, store)]);
+    const paths = [...a.files, ...b.files].map((f) => f.path);
+    expect(new Set(paths).size).toBe(4);
+    expect(readdirSync(dest)).toHaveLength(4); // sin .part ni reservas vacías
+    for (const p of paths) expect(readFileSync(p).length).toBeGreaterThan(0);
+  });
+
+  it('si falla un formato no quedan reservas vacías', async () => {
+    const { store, id } = await reviewed();
+    const dest = join(tmpDir(), 'salida');
+    store.db.prepare("UPDATE resultado SET resumen_json = 'no-json'").run();
+    await expect(exportAll({ analysisId: id, formats: ['csv', 'png'], destFolder: dest }, store)).rejects.toBeDefined();
+    expect(existsSync(dest) ? readdirSync(dest) : []).toEqual([]);
+  });
+
   it('bloquea exportar si el resultado está obsoleto y no crea archivos', async () => {
     const { store, id, detail } = await reviewed();
     store.saveSpec(id, { ...SPEC, bandThreshold: 0.2 });
