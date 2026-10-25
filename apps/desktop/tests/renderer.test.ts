@@ -291,6 +291,27 @@ describe('orquestador: cancelar y reintentar (M1, M2, M3 de la auditoría)', () 
     expect(cancelJob).toHaveBeenCalledTimes(1);
   });
 
+  it('cancelar durante la descarga del resultado no lo guarda ni resuelve como éxito (RF-07)', async () => {
+    let finishDownload: () => void = () => undefined;
+    const { api, calls } = fakeApi({
+      getAnalysis: async () => detail('draft' as never),
+      getJobResult: async () => {
+        await new Promise<void>((r) => (finishDownload = r));
+        return makeResult();
+      },
+    });
+    const statuses: string[] = [];
+    api.setStatus = async (_id, st) => void statuses.push(st);
+    const o = createOrchestrator(api, quick);
+    const run = o.runFullAnalysis('a1').catch((e) => e);
+    await new Promise((r) => setTimeout(r, 10));
+    await o.cancelAnalysis('a1', JOB); // la persona cancela y vuelve a Especificar
+    finishDownload();
+    expect(await run).toBeInstanceOf(AbortedError);
+    expect(calls).not.toContain('saveResult');
+    expect(statuses).toEqual(['draft']);
+  });
+
   it('requestLaneProposal: cancelar durante el envío no deja trabajo remoto', async () => {
     const ctl = new AbortController();
     const { api } = fakeApi({

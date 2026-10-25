@@ -119,6 +119,11 @@ export function createOrchestrator(api: GelscopeApi, opts: OrchestratorOptions =
     const status = await pollJob(jobId, o.onProgress, o.signal);
     if (status.state !== 'completed') return finishFailed(analysisId, jobId, 'full', status);
     const result = await api.getJobResult(jobId);
+    // Se canceló durante la descarga: no se guarda ni se vuelve a Resultados (RF-07).
+    if (o.signal?.aborted || cancellations.has(jobId)) {
+      await cancelAnalysis(analysisId, jobId);
+      throw new AbortedError();
+    }
     await api.saveResult(analysisId, result);
     // La copia remota se borra solo después de guardar localmente.
     await api.cancelJob(jobId).catch(() => undefined);
