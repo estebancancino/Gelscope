@@ -150,7 +150,7 @@ Los resultados pasan a **no vigentes**: aparece un aviso y **no se puede exporta
 | Formato | Contenido |
 |---|---|
 | PDF | Identificación de la muestra, imagen anotada, resumen, resultados, confianza, revisiones, notas y versión del modelo; distingue lo **automático** de lo **humano**. |
-| CSV | UTF-8 (con BOM para Excel), encabezados, una fila por banda. Separador coma y punto decimal. |
+| CSV | UTF-8 (con BOM para Excel), encabezados, una fila por banda. Separador coma y punto decimal; con la casilla **CSV para Excel en español**, punto y coma y coma decimal (márquela si al abrir el archivo en Excel todo queda en una sola columna). |
 | PNG | La imagen con carriles, bandas, marcador, controles, zona de ruido y **leyenda**. |
 
 Nunca se sobrescriben archivos: si el nombre existe, se agrega un número. El análisis queda en estado **Exportado**.

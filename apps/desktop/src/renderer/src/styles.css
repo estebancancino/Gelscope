@@ -132,7 +132,8 @@ legend { font-weight: 600; padding: 0 4px; }
 .lg-pend { stroke: var(--pending); stroke-dasharray: 6 3; }
 .lg-conf { stroke: var(--confirmed); stroke-width: 4; }
 .lg-desc { stroke: #6b7280; stroke-dasharray: 2 3; }
-.lg-corr { stroke: var(--corrected); stroke-width: 4; }
+.lg-corr { stroke: var(--corrected); stroke-width: 2.5; }
+.lg-corr-out { stroke: var(--corrected); stroke-width: 1.5; }
 
 .table { width: 100%; border-collapse: collapse; background: var(--surface); }
 .table th, .table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }

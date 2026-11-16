@@ -73,6 +73,21 @@ describe('CSV (RF-22)', () => {
     expect(buildCsv(detail()).subarray(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf]))).toBe(false);
   });
 
+  it('dialecto excel-es: punto y coma, coma decimal y escape de `;` (D-86)', async () => {
+    const { detail } = await reviewed({ sampleCode: 'A;B' });
+    const lines = buildCsv(detail(), { dialect: 'excel-es' }).toString('utf8').trimEnd().split('\r\n');
+    expect(lines[0]).toBe(CSV_HEADERS.join(';'));
+    const h = [...CSV_HEADERS];
+    const row = lines.find((l) => l.includes('4000'))!;
+    expect(row.startsWith('"A;B";')).toBe(true);
+    const cols = row.slice('"A;B";'.length).split(';');
+    expect(cols[h.indexOf('peso_automatico') - 1]).toBe('4200,5');
+    expect(cols[h.indexOf('confianza') - 1]).toMatch(/^\d(,\d+)?$/);
+    for (const c of ['posicion_y_px', 'peso_molecular', 'confianza'] as const) expect(cols[h.indexOf(c) - 1]).not.toContain('.');
+    // el estándar no cambia
+    expect(buildCsv(detail()).toString('utf8').split('\r\n')[0]).toBe(CSV_HEADERS.join(','));
+  });
+
   it('escapa comas y comillas y neutraliza fórmulas', async () => {
     const { detail } = await reviewed({ sampleCode: '=SUMA(A1),"x"' });
     const text = buildCsv(detail()).toString('utf8');

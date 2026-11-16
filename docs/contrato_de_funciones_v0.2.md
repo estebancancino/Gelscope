@@ -37,7 +37,7 @@ Estos tipos son lo primero que se acuerda: conectan el trabajo de los cuatro. Sa
 | `AnalysisResult` | model{name, version}, image{width, height}, appliedSpec, lanes\[\], summary, warnings\[\] | Esteban |
 | `JobStatus` | jobId, state, stage, progress (0–1), cancellable, expiresAt?, error? | Esteban |
 | `ReviewDecision` | itemId, action (confirm/discard/correct), newValue?, analyst, decidedAt | Stephanie |
-| `ExportRequest` | analysisId, formats\[\], destFolder | Esteban |
+| `ExportRequest` | analysisId, formats\[\], destFolder, csvBom?, csvDialect? (D-86) | Esteban |
 | `AuditEntry` | action, analyst, at, oldValue, newValue | Cristóbal |
 
 **Estados de `Analysis.status`**: `draft` → `processing` → `results_pending_review` → `reviewed` → `exported`. Si se edita la `Spec` con resultados ya recibidos, `stale = true` (RF-17).

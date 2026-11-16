@@ -90,8 +90,8 @@ Tres repeticiones.
 | RNF-REN-01 / 02 | 🟡 / ✅ | Sección 3. REN-01 solo medido con el motor clásico; riesgo con la U-Net en 4 vCPU. |
 | RNF-CAL-01 a 03 (calidad del modelo) | ❌ | **No validados**: no hay conjunto de validación del laboratorio. Solo pruebas sintéticas (error de peso < 15 %). El motor clásico es un marcador de posición hasta tener datos reales; la U-Net con pesos de GelGenie se probó a mano con 3 fotos sin referencia (§8.2). |
 | RNF-SEG-01 (TLS) | 🟡 | `deploy/Caddyfile` exige TLS ≥ 1.2. **No probado** en una VPS real. El cliente acepta cualquier URL `http://` (por defecto `http://localhost:8000`) sin advertir si el host no es local (pendiente M9). |
-| RNF-SEG-02 (sin copias tras el plazo) | 🟡 | Ver criterio 7. **Matiz (auditoría M8):** Starlette lee el cuerpo multipart completo antes del handler y lo guarda en el temporal del sistema; solo después la API lo copia a `tmp/<jobId>/`. Con `PrivateTmp=true` en systemd se limpia al reiniciar, pero no está verificado ni cortado el límite de tamaño durante la lectura (el `Caddyfile` sí lo limita a 51 MiB). |
-| RNF-SEG-03 (sin entrenamiento) | 🟡 | La API escribe en `tmp/<jobId>/` y, antes, el multipart pasa por el temporal del sistema (ver arriba): no se cumple literalmente «solo en tmp/<jobId>/». No hay código de entrenamiento (revisión de código, no prueba automática). |
+| RNF-SEG-02 (sin copias tras el plazo) | 🟡 | Ver criterio 7. Desde D-84 los multipart de más de 1 MiB que Starlette vuelca a disco quedan en `tmp/_uploads/` (dentro de la carpeta administrada, se vacía al arrancar y la purga barre lo de más de 1 h), no en el temporal del sistema; probado por HTTP. Sigue sin cortarse el tamaño durante la lectura del multipart (el `Caddyfile` lo limita a 51 MiB). |
+| RNF-SEG-03 (sin entrenamiento) | 🟡 | Las imágenes viven en `tmp/<jobId>/` y, mientras dura la petición, en `tmp/_uploads/` (D-84; la regla del proyecto recoge esa excepción, D-85). No hay código de entrenamiento (revisión de código, no prueba automática). |
 | RNF-FIA-01 (guardado transaccional) | ✅ | `store.test.ts`: fallo a mitad de `saveResult` revierte todo; cierre sin `COMMIT` no deja registros parciales. |
 | RNF-FIA-02 (restauración 100 %) | ✅ | `store.test.ts`: huellas SHA-256, informe de faltantes, sin referencias rotas. |
 | RNF-DIS-01 (sin conexión) | ✅ | `export.test.ts` y E2E: exportar y consultar el historial con el servidor apagado. |
@@ -222,6 +222,13 @@ El usuario instaló `Gelscope-Setup-0.1.0.exe` (compilado el 22/10 a las 16:36, 
   3. La leyenda de Resultados dice «Corregida (trazo doble)» pero en pantalla se dibuja con trazo grueso violeta.
 - **Segunda ronda, tras reinstalar (instalador del 23/10 14:42, HEAD tras D-83):** el **E2E completo contra el `.exe` instalado pasó 3/3** (incluye «Corregir tipo», D-79). Las 3 fotos reales contra Docker con la U-Net, sin configurar nada: 13 carriles en cada una y 11, 19 y 29 bandas (igual que sin Docker); exportaron PDF, CSV y PNG y el historial conservó el análisis. Resultados muestran la leyenda de herramienta de apoyo y el botón «Corregir tipo» en carriles automáticos.
 - No se probó con marcador real, otras fotos, ni Windows 10/11 limpios. Con esto el criterio 1 del SRS (instalación) queda verificado en **un** equipo con Windows 11, no en uno limpio.
+
+## 8.5 Auditorías 5 y 6, y tercera ronda con la app instalada (24–25/10/2026)
+
+- **Auditoría 5 (D-84):** multipart dentro de `tmp/_uploads/`; 503 con `Retry-After: 1` en subidas simultáneas con el mismo `jobId` (antes 500); validación completa del resultado remoto en el cliente; contrato de funciones v0.2.
+- **Auditoría 6 (D-85):** la restauración aborta si falla la copia de imágenes; la exportación reserva el destino y usa un temporal único; la API no cierra la base si el hilo del motor sigue vivo; cancelar durante la descarga del resultado ya no lo guarda (RF-07).
+- **Verificación del 25/10:** 143 pruebas de Python y 148 de escritorio, ruff, eslint y tsc. Contenedor Docker reconstruido (`/v1/health` ok, `gelscope-unet`). Instalador regenerado (00:54) e instalado por el usuario: **E2E contra el `.exe` instalado 3/3**. Las 3 fotos reales contra Docker, de punta a punta (importar, proponer carriles, analizar, exportar PDF/CSV/PNG, historial): `1.jpg` 13 carriles y 11 bandas; `2.jpg` 13 y 19 (11 pendientes de revisión); `3.jpg` 13 y 29. Son conteos del programa, **sin referencia del laboratorio**.
+- **Mejoras posteriores (D-86, sin instalador nuevo):** CSV opcional para Excel en español (`;` y coma decimal); en Resultados la etiqueta del carril se abrevia al número cuando no cabe (hallazgo 2 de §8.4) y la banda corregida se dibuja con trazo doble, como dice la leyenda (hallazgo 3); la API registra cuando descarta la fila de pocillos. 150 pruebas de escritorio y E2E de desarrollo 3/3; el E2E no comprueba el aspecto de las etiquetas ni la casilla del CSV, y **no** se revisó en pantalla con fotos reales.
 
 ## 9. Cómo reproducir esta verificación
 

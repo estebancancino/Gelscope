@@ -2,6 +2,7 @@
 import type {
   AnalysisStatus,
   JobStage,
+  LaneDetail,
   LaneType,
   ReviewStatus,
   Signal,
@@ -95,4 +96,11 @@ export function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`;
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
   return `${(n / 1024 / 1024).toFixed(1)} MB`;
+}
+
+/** Etiqueta del carril: completa si cabe en su ancho; si no, solo el número (evita que se pisen). */
+export function laneLabel(l: Pick<LaneDetail, 'index' | 'type' | 'reviewStatus' | 'box'>, fs: number): string {
+  const flag = l.reviewStatus === 'pendiente' ? ' ?' : '';
+  const full = `${l.index} · ${LANE_TYPE_LABEL[l.type]}${flag}`;
+  return full.length * fs * 0.58 + fs * 0.6 <= l.box.width ? full : `${l.index}${flag}`;
 }

@@ -19,7 +19,7 @@ import {
   withSeparators,
   insecureRemote,
 } from '../src/renderer/src/geometry';
-import { userMessage } from '../src/renderer/src/labels';
+import { laneLabel, userMessage } from '../src/renderer/src/labels';
 import { AbortedError, createOrchestrator, reviewProgress } from '../src/renderer/src/orchestrator';
 import { makeResult, SPEC } from './helpers';
 
@@ -423,5 +423,16 @@ describe('insecureRemote (RNF-SEG-01)', () => {
     expect(insecureRemote('http://127.0.0.1:8000')).toBe(false);
     expect(insecureRemote('http://[::1]:8000')).toBe(false);
     expect(insecureRemote('')).toBe(false);
+  });
+});
+
+describe('etiquetas de carril en Resultados', () => {
+  const lane = (width: number, reviewStatus: 'automatico' | 'pendiente' = 'automatico') =>
+    ({ index: 7, type: 'sample' as const, reviewStatus, box: { x: 0, y: 0, width, height: 500 } });
+
+  it('muestra el texto completo si cabe y solo el número si el carril es angosto', () => {
+    expect(laneLabel(lane(400), 20)).toBe('7 · Muestra');
+    expect(laneLabel(lane(90), 29)).toBe('7'); // 13 carriles en 2000 px: no se pisan
+    expect(laneLabel(lane(90, 'pendiente'), 29)).toBe('7 ?');
   });
 });

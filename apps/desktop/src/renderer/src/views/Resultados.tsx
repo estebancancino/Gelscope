@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import type { BandDetail, LaneDetail, LaneType, ReviewAction, ReviewStatus, WeightUnit } from '../../../shared/types';
 import { GelCanvas, ReviewBadge } from '../components/widgets';
 import { useApp } from '../context';
-import { formatWeight, LANE_TYPE_LABEL, REASON_LABEL, SIGNAL_LABEL, WARNING_LABEL, WEIGHT_UNITS } from '../labels';
+import { formatWeight, laneLabel, LANE_TYPE_LABEL, REASON_LABEL, SIGNAL_LABEL, WARNING_LABEL, WEIGHT_UNITS } from '../labels';
 import { parseNumber } from '../geometry';
 import { reviewProgress } from '../orchestrator';
 
@@ -14,8 +14,9 @@ const STROKE: Record<ReviewStatus, { dash?: string; color: string; width: number
   pendiente: { color: '#d9480f', width: 2.5, dash: '10 6' },
   confirmado: { color: '#1971c2', width: 3 },
   descartado: { color: '#6b7280', width: 2, dash: '2 5' },
-  corregido: { color: '#7048e8', width: 3 },
+  corregido: { color: '#7048e8', width: 2.5 },
 };
+
 
 export function Resultados() {
   const { orch, detail, imageUrl, setDetail, go, reviewer, setReviewer, fail } = useApp();
@@ -105,9 +106,9 @@ export function Resultados() {
                   vectorEffect="non-scaling-stroke"
                   onClick={() => setSelected(l.itemId)}
                 />
-                <text x={l.box.x + 4 * unit} y={l.box.y + fs * 1.2} fontSize={fs} className="ov-label">
-                  {l.index} · {LANE_TYPE_LABEL[l.type]}
-                  {l.reviewStatus === 'pendiente' ? ' ?' : ''}
+                <text x={l.box.x + 4 * unit} y={l.box.y + fs * 1.2} fontSize={fs} className="ov-label" data-testid={`lane-label-${l.index}`}>
+                  <title>{`Carril ${l.index} · ${LANE_TYPE_LABEL[l.type]}`}</title>
+                  {laneLabel(l, fs)}
                 </text>
                 {l.bands.map((b) => {
                   const bs = STROKE[b.reviewStatus];
@@ -117,6 +118,12 @@ export function Resultados() {
                         x={b.box.x} y={b.box.y} width={b.box.width} height={Math.max(b.box.height, 4 * unit)}
                         fill="none" stroke={bs.color} strokeWidth={bs.width} strokeDasharray={bs.dash} vectorEffect="non-scaling-stroke"
                       />
+                      {b.reviewStatus === 'corregido' && (
+                        <rect
+                          x={b.box.x - 3 * unit} y={b.box.y - 3 * unit} width={b.box.width + 6 * unit} height={Math.max(b.box.height, 4 * unit) + 6 * unit}
+                          fill="none" stroke={bs.color} strokeWidth={1.5} vectorEffect="non-scaling-stroke"
+                        />
+                      )}
                       {b.reviewStatus === 'descartado' && (
                         <line x1={b.box.x} x2={b.box.x + b.box.width} y1={b.yCenter} y2={b.yCenter} stroke={bs.color} strokeWidth={bs.width} vectorEffect="non-scaling-stroke" />
                       )}
@@ -317,7 +324,13 @@ function Legend() {
       <li>{sw('lg-pend')} ? Dudosa (trazo discontinuo)</li>
       <li>{sw('lg-conf')} ✓ Confirmada (trazo grueso)</li>
       <li>{sw('lg-desc')} ✗ Descartada (punteada y tachada)</li>
-      <li>{sw('lg-corr')} ✎ Corregida (trazo doble)</li>
+      <li>
+        <svg width="38" height="16" aria-hidden>
+          <rect x="1" y="1" width="36" height="14" className="lg lg-corr-out" />
+          <rect x="4" y="4" width="30" height="8" className="lg lg-corr" />
+        </svg>{' '}
+        ✎ Corregida (trazo doble)
+      </li>
     </ul>
   );
 }

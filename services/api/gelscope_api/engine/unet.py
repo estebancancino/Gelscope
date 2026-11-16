@@ -7,6 +7,7 @@ funciona sin ellos usando ClassicEngine.
 from __future__ import annotations
 
 import hashlib
+import logging
 import pickle
 from collections.abc import Callable
 from pathlib import Path
@@ -23,6 +24,7 @@ from .quality import check_image_quality
 from .rotation import crop_separators, unrotate_lanes
 from .tiling import predict_tiled
 
+log = logging.getLogger("gelscope.engine")
 Predictor = Callable[[np.ndarray], np.ndarray]
 MASK_THRESHOLD = 0.5
 WELL_ROW_MAX_FRAC = 0.08  # los pocillos quedan a menos de esta fracción de la altura del borde
@@ -138,7 +140,11 @@ def raw_lanes_from_mask(prob: np.ndarray, spec: Spec | None, ox: int, oy: int,
     by_lane = [lanes_mod.merge_split_bands(x) for x in by_lane]
     if gray is not None:  # sin la imagen no hay forma de saber si la fila está en el borde del gel
         top = lanes_mod.gel_top_row(gray)
+        before = sum(len(x) for x in by_lane)
         by_lane = lanes_mod.drop_well_row(by_lane, top, WELL_ROW_MAX_FRAC * h)
+        dropped = before - sum(len(x) for x in by_lane)
+        if dropped:  # el contrato no tiene código de aviso para esto: queda en el registro
+            log.info("fila de pocillos descartada: %d detecciones junto al borde superior", dropped)
 
     lanes = []
     spans = list(zip(edges, edges[1:], strict=False))

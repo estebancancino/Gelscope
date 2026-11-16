@@ -8,7 +8,7 @@ import type { Logger } from '../logger';
 import { nullLogger } from '../logger';
 import type { LocalStore } from '../m3/store';
 import { renderAnnotated } from './annotate';
-import { buildCsv } from './csv';
+import { buildCsv, type CsvOptions } from './csv';
 import { buildPdf } from './pdf';
 
 export { renderAnnotated } from './annotate';
@@ -45,7 +45,7 @@ export async function exportPdf(detail: AnalysisDetail, dest: string, opts: { co
 export async function exportCsv(
   detail: AnalysisDetail,
   dest: string,
-  opts: { bom?: boolean; includeEmptyLanes?: boolean } = {},
+  opts: CsvOptions = {},
 ): Promise<string> {
   assertExportable(detail);
   await writeAtomic(dest, buildCsv(detail, opts));
@@ -88,6 +88,7 @@ export async function exportAll(
 ): Promise<ExportReport> {
   if (req.formats.length === 0) throw new ExportError('Seleccione al menos un formato.');
   if (req.formats.some((f) => !['pdf', 'csv', 'png'].includes(f))) throw new ExportError('Formato de exportación no válido.');
+  if (req.csvDialect !== undefined && !['standard', 'excel-es'].includes(req.csvDialect)) throw new ExportError('Dialecto de CSV no válido.');
   const detail = store.getAnalysis(req.analysisId);
   assertExportable(detail);
   const exportedAt = new Date().toISOString();
@@ -103,7 +104,7 @@ export async function exportAll(
       const path = join(req.destFolder, fileName);
       reserved.push(path);
       if (format === 'pdf') await exportPdf(detail, path);
-      else if (format === 'csv') await exportCsv(detail, path, { bom: req.csvBom ?? true });
+      else if (format === 'csv') await exportCsv(detail, path, { bom: req.csvBom ?? true, dialect: req.csvDialect });
       else await exportPng(detail, path);
       created.push({ format, fileName, path });
     }

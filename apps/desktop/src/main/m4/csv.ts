@@ -1,5 +1,5 @@
 // M4 · exportación CSV (RF-22): UTF-8, encabezados, una fila por banda.
-import type { AnalysisDetail, Signal } from '../../shared/types';
+import type { AnalysisDetail, CsvDialect, Signal } from '../../shared/types';
 import { LANE_TYPE_LABEL, REVIEW_LABEL } from './annotate';
 
 export const CSV_HEADERS = [
@@ -33,7 +33,7 @@ export function csvField(v: string | number | boolean | null | undefined, userTe
   if (v === null || v === undefined) return '';
   let s = typeof v === 'boolean' ? (v ? 'sí' : 'no') : String(v);
   if (userText && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
-  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  return /[",;\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
 export interface CsvOptions {
@@ -41,12 +41,20 @@ export interface CsvOptions {
   bom?: boolean;
   /** Agrega una fila (con banda vacía) por cada carril sin bandas. Por defecto, no. */
   includeEmptyLanes?: boolean;
+  /**
+   * `excel-es`: separador `;` y coma decimal, como espera Excel configurado en español (D-86).
+   * Por defecto `standard` (RFC 4180: coma y punto decimal).
+   */
+  dialect?: CsvDialect;
 }
 
 /** exportCsv (RF-22): contenido del CSV como Buffer UTF-8. */
 export function buildCsv(detail: AnalysisDetail, opts: CsvOptions = {}): Buffer {
   const a = detail.analysis;
-  const lines: string[] = [CSV_HEADERS.join(',')];
+  const excel = opts.dialect === 'excel-es';
+  const sep = excel ? ';' : ',';
+  const cell = (x: string | number): string => (typeof x === 'string' ? x : excel ? String(x).replace('.', ',') : String(x));
+  const lines: string[] = [CSV_HEADERS.join(sep)];
   for (const lane of detail.result?.lanes ?? []) {
     const base = [
       csvField(a.sampleCode, true),
@@ -56,7 +64,7 @@ export function buildCsv(detail: AnalysisDetail, opts: CsvOptions = {}): Buffer 
       SIGNAL_LABEL[lane.signal],
     ];
     if (lane.bands.length === 0 && opts.includeEmptyLanes) {
-      lines.push([...base, '', '', '', '', '', '', csvField(REVIEW_LABEL[lane.reviewStatus]), '', '', '', ''].join(','));
+      lines.push([...base, '', '', '', '', '', '', csvField(REVIEW_LABEL[lane.reviewStatus]), '', '', '', ''].map(cell).join(sep));
     }
     lane.bands.forEach((b, i) => {
       const dec = b.decision;
@@ -77,8 +85,8 @@ export function buildCsv(detail: AnalysisDetail, opts: CsvOptions = {}): Buffer 
           dec?.decidedAt ?? '',
           b.reviewStatus === 'corregido' && old ? Number(old.value.toPrecision(6)) : '',
         ]
-          .map((x) => (typeof x === 'string' ? x : String(x)))
-          .join(','),
+          .map(cell)
+          .join(sep),
       );
     });
   }

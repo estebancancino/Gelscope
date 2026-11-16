@@ -327,7 +327,12 @@ export interface ExportRequest {
   formats: ExportFormat[];
   destFolder: string;
   csvBom?: boolean;
+  /** Dialecto del CSV (D-86); por defecto `standard`. */
+  csvDialect?: CsvDialect;
 }
+
+/** `excel-es`: `;` como separador y coma decimal (Excel en español). */
+export type CsvDialect = 'standard' | 'excel-es';
 
 export interface ExportedFile {
   format: ExportFormat;

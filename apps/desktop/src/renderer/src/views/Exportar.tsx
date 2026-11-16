@@ -11,11 +11,29 @@ const FORMATS: { id: ExportFormat; label: string; hint: string }[] = [
   { id: 'png', label: 'Imagen PNG anotada', hint: 'Con leyenda de estados' },
 ];
 
+// Preferencia de esta persona en este equipo; si el almacenamiento no está disponible, se ignora.
+const EXCEL_CSV_KEY = 'gelscope.csvExcelEs';
+function readExcelCsv(): boolean {
+  try {
+    return localStorage.getItem(EXCEL_CSV_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+function writeExcelCsv(on: boolean): void {
+  try {
+    localStorage.setItem(EXCEL_CSV_KEY, on ? '1' : '0');
+  } catch {
+    /* sin almacenamiento: la casilla vale solo para esta sesión */
+  }
+}
+
 export function Exportar() {
   const { api, detail, reload, fail, go } = useApp();
   const d = detail!;
   const [formats, setFormats] = useState<ExportFormat[]>(['pdf', 'csv', 'png']);
   const [folder, setFolder] = useState('');
+  const [excelCsv, setExcelCsv] = useState(readExcelCsv);
   const [busy, setBusy] = useState(false);
   const [report, setReport] = useState<ExportReport | null>(null);
 
@@ -38,7 +56,7 @@ export function Exportar() {
     setBusy(true);
     setReport(null);
     try {
-      setReport(await api.exportAll({ analysisId: d.analysis.id, formats, destFolder: folder, csvBom: true }));
+      setReport(await api.exportAll({ analysisId: d.analysis.id, formats, destFolder: folder, csvBom: true, csvDialect: excelCsv ? 'excel-es' : 'standard' }));
       await reload();
     } catch (e) {
       fail(e);
@@ -90,6 +108,22 @@ export function Exportar() {
             </span>
           </label>
         ))}
+        {formats.includes('csv') && (
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={excelCsv}
+              onChange={(e) => {
+                setExcelCsv(e.target.checked);
+                writeExcelCsv(e.target.checked);
+              }}
+            />
+            <span>
+              <strong>CSV para Excel en español</strong>
+              <span className="hint"> — separa con punto y coma y usa coma decimal; desmárquelo para otros programas</span>
+            </span>
+          </label>
+        )}
       </div>
 
       <div className="card">
