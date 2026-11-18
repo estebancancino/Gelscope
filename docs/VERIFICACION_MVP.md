@@ -11,8 +11,8 @@ este entorno · ❌ no verificado / pendiente.
 
 | Suite | Comando | Resultado |
 |---|---|---|
-| API (Python) | `npm run test:api` | **139 pruebas, todas pasan** |
-| Escritorio (Vitest, incluye la integración M1 ↔ API real) | `npm test -w apps/desktop` | **143 pruebas, todas pasan** |
+| API (Python) | `npm run test:api` | **143 pruebas, todas pasan** (17/11/2026; 4 de ellas requieren PyTorch y `segmentation-models-pytorch`, si no se omiten) |
+| Escritorio (Vitest, incluye la integración M1 ↔ API real) | `npm test -w apps/desktop` | **150 pruebas, todas pasan** (17/11/2026) |
 | E2E (Playwright, Electron real + API real) | `npm run test:e2e -w apps/desktop` | **3 pruebas, pasan** (≈ 30 s; ejecutado el 22/10/2026 sobre HEAD tras D-76) |
 | E2E sobre la app **empaquetada** | `GELSCOPE_EXE=…\release\win-unpacked\Gelscope.exe npx playwright test` | **3 pruebas, pasan** (el 22/10/2026 pasó con el instalador compilado tras D-76; el compilado tras D-77 **no se pudo ejecutar**: Windows (directiva de Device Guard de este equipo) bloqueó el `Gelscope.exe` sin firmar, así que esa última compilación no tiene E2E empaquetado; antes la evidencia era del 16/10) |
 | Linters | `npm run lint` (eslint, tsc aparte, ruff) | sin errores |

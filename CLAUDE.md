@@ -1,7 +1,7 @@
 # Gelscope — convenciones del proyecto
 
 MVP de análisis de geles de electroforesis (Laboratorio de Geomicrobiología, UFRO).
-Fuentes de verdad en `docs/` (SRS, contrato de funciones, `openapi.yaml`, `gelscope_schema.sql`). Decisiones en `docs/DECISIONES.md`.
+Fuentes de verdad en `docs/` (SRS, contrato de funciones, `openapi.yaml`, `gelscope_schema.sql`). Decisiones en `docs/DECISIONES.md`. Resumen del trabajo y del porqué de las decisiones: `docs/RESUMEN_PARA_EL_EQUIPO.md` (léelo al empezar).
 
 ## Estructura
 - `apps/desktop`: Electron + TypeScript; UI React + Vite. Main: M1, M3, M4, IPC, logger. Renderer: M5.
