@@ -1,0 +1,7 @@
+imagen,analista,carril,tipo_carril,banda,posicion_y_px_aprox,peso_molecular,unidad,dudosa,observaciones
+gel-001.tif,Analista A,1,vacio,,,,,,
+gel-001.tif,Analista A,2,marcador,1,310,10000,bp,no,
+gel-001.tif,Analista A,2,marcador,2,420,3000,bp,no,
+gel-001.tif,Analista A,3,muestra,1,380,4500,bp,no,ejemplo: una fila por banda
+gel-001.tif,Analista A,4,muestra,,,,,,sin bandas
+gel-001.tif,Analista A,5,muestra,1,500,1200,bp,si,banda tenue; no estoy seguro

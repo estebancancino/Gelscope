@@ -1,0 +1,397 @@
+// Vista Especificar (RF-09, RF-10, RF-11, RF-17).
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { Box, LaneType, Spec } from '../../../shared/types';
+import { GelCanvas, Field, Spinner } from '../components/widgets';
+import { useApp } from '../context';
+import {
+  addSeparator,
+  boxFromPoints,
+  clampBox,
+  clientToImage,
+  evenSeparators,
+  formatWeights,
+  laneBoxes,
+  laneRegion,
+  moveSeparator,
+  parseWeights,
+  parseWeightsDetailed,
+  specProblems,
+  syncLaneTypes,
+  withSeparators,
+} from '../geometry';
+import { LANE_TYPE_LABEL, WEIGHT_UNITS } from '../labels';
+
+type Tool = 'separadores' | 'recorte' | 'ruido';
+
+export function Especificar() {
+  const { api, orch, detail, imageUrl, reload, go, fail, notify } = useApp();
+  const analysisId = detail!.analysis.id;
+  const { width, height } = detail!.image;
+  const [spec, setSpec] = useState<Spec>(detail!.spec);
+  const [tool, setTool] = useState<Tool>('separadores');
+  const [selectedSep, setSelectedSep] = useState<number | null>(null);
+  const [draft, setDraft] = useState<Box | null>(null);
+  const [detecting, setDetecting] = useState(false);
+  const [previous, setPrevious] = useState<Spec | null>(null);
+  const [expected, setExpected] = useState('');
+  const [weightsText, setWeightsText] = useState(formatWeights(detail!.spec.marker?.weights ?? []));
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const svgRef = useRef<SVGSVGElement>(null);
+  const drag = useRef<{ kind: 'sep'; index: number } | { kind: 'draw'; start: { x: number; y: number } } | null>(null);
+  const dirty = useRef(false);
+  const abort = useRef<AbortController | null>(null);
+  const autoRan = useRef(false);
+
+  const specRef = useRef(spec);
+  specRef.current = spec;
+
+  const lanes = laneBoxes(spec, width, height);
+  const region = laneRegion(spec, width, height);
+  const seps = spec.laneSeparatorsX ?? [];
+  const ignoredWeights = parseWeightsDetailed(weightsText).ignored;
+  const problems = [
+    ...specProblems(spec, width, height),
+    ...(ignoredWeights.length
+      ? [`No se entendieron estos pesos del marcador: ${ignoredWeights.join(' · ')}. Escriba, por ejemplo, «10000 5000 3000» o «97,4 66,2».`]
+      : []),
+  ];
+  const stale = detail!.analysis.stale;
+
+  const update = useCallback((next: Spec) => {
+    dirty.current = true;
+    setSpec(next);
+  }, []);
+
+  /** Guarda ahora mismo (RF-10); marca los resultados como no vigentes si cambió (RF-17). */
+  const saveNow = useCallback(
+    async (s: Spec): Promise<boolean> => {
+      try {
+        await api.saveSpec(analysisId, s);
+        dirty.current = false;
+        setSaveError(null);
+        await reload();
+        return true;
+      } catch (e) {
+        setSaveError(e instanceof Error ? e.message : String(e));
+        return false;
+      }
+    },
+    [api, analysisId, reload],
+  );
+
+  useEffect(() => {
+    if (!dirty.current) return;
+    const t = setTimeout(() => void saveNow(spec), 500);
+    return () => clearTimeout(t);
+  }, [spec, saveNow]);
+
+  // Propuesta automática de carriles la primera vez (RF-08, RF-11).
+  useEffect(() => {
+    if (autoRan.current || detail!.spec.laneSeparatorsX || detail!.result) return;
+    autoRan.current = true;
+    void detect(true);
+  }, []);
+
+  async function detect(silent = false) {
+    const base: Spec = { ...spec };
+    delete base.laneSeparatorsX; // se pide una detección nueva
+    const n = Number(expected);
+    if (Number.isInteger(n) && n > 0) base.laneCount = n;
+    else delete base.laneCount;
+    setDetecting(true);
+    abort.current = new AbortController();
+    try {
+      const proposal = await orch.requestLaneProposal(analysisId, base, { signal: abort.current.signal });
+      // Se aplica sobre la especificación actual: no pisa lo editado mientras se detectaba.
+      const current = specRef.current;
+      setPrevious(current);
+      update(withSeparators({ ...current, lanes: proposal.lanes }, proposal.separators, width, height));
+      if (!silent) notify('ok', `Se detectaron ${proposal.laneCount} carriles.`);
+    } catch (e) {
+      if ((e as Error).name !== 'AbortError') {
+        if (silent) notify('info', 'No se pudo proponer carriles automáticamente; puede ubicarlos a mano o reintentar.');
+        else fail(e);
+      }
+    } finally {
+      setDetecting(false);
+    }
+  }
+
+  function undoDetect() {
+    if (previous) {
+      update(previous);
+      setPrevious(null);
+    }
+  }
+
+  // --- interacción sobre la imagen --------------------------------------------------
+  function point(e: React.PointerEvent) {
+    return clientToImage(svgRef.current!, e.clientX, e.clientY);
+  }
+  function onDown(e: React.PointerEvent<SVGSVGElement>) {
+    if (tool === 'separadores') return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const p = point(e);
+    drag.current = { kind: 'draw', start: p };
+    setDraft({ x: p.x, y: p.y, width: 0, height: 0 });
+  }
+  function onSepDown(e: React.PointerEvent, index: number) {
+    e.stopPropagation();
+    svgRef.current!.setPointerCapture(e.pointerId);
+    drag.current = { kind: 'sep', index };
+    setSelectedSep(index);
+  }
+  function onMove(e: React.PointerEvent<SVGSVGElement>) {
+    const d = drag.current;
+    if (!d) return;
+    const p = point(e);
+    if (d.kind === 'sep') update(withSeparators(spec, moveSeparator(seps, d.index, p.x, region), width, height));
+    else setDraft(boxFromPoints(d.start, p));
+  }
+  function onUp() {
+    const d = drag.current;
+    drag.current = null;
+    if (d?.kind === 'draw' && draft && draft.width > 8 && draft.height > 8) {
+      const box = clampBox(draft, width, height);
+      if (tool === 'recorte') update({ ...spec, crop: box, laneSeparatorsX: undefined, laneCount: undefined, lanes: spec.lanes });
+      else update({ ...spec, noiseZone: box });
+    }
+    setDraft(null);
+  }
+
+  const setBox = (key: 'crop' | 'noiseZone', field: keyof Box, v: string) => {
+    const cur = spec[key] ?? { x: 0, y: 0, width: Math.round(width / 2), height: Math.round(height / 2) };
+    const n = Math.round(Number(v));
+    if (!Number.isFinite(n)) return;
+    update({ ...spec, [key]: clampBox({ ...cur, [field]: n }, width, height) });
+  };
+  const clearBox = (key: 'crop' | 'noiseZone') => {
+    const next = { ...spec };
+    delete next[key];
+    update(key === 'crop' ? { ...next, laneSeparatorsX: undefined, laneCount: undefined } : next);
+  };
+
+  function setLaneCount(n: number) {
+    if (!Number.isInteger(n) || n < 1 || n > 40) return;
+    update(withSeparators(spec, evenSeparators(n, region), width, height));
+  }
+
+  const setLaneType = (index: number, type: LaneType) =>
+    update({ ...spec, lanes: syncLaneTypes(spec, lanes.length).map((l) => (l.index === index ? { ...l, type } : l)) });
+
+  const marker = spec.marker ?? { name: '', unit: 'bp' as const, weights: [] };
+  const setMarker = (patch: Partial<typeof marker>) => update({ ...spec, marker: { ...marker, ...patch } });
+
+  async function analyze() {
+    if (problems.length) return;
+    if (!(await saveNow(spec))) return;
+    go('procesando');
+  }
+
+  const unit = Math.max(width, height) / 900;
+  const fs = 13 * unit;
+  const types = syncLaneTypes(spec, lanes.length);
+
+  return (
+    <section className="view spec-view" aria-labelledby="t-especificar">
+      <div className="spec-main">
+        <h1 id="t-especificar">Especificar análisis</h1>
+        {stale && (
+          <div className="alert alert-warn" role="alert">
+            <strong>Los resultados anteriores ya no están vigentes.</strong> Cambió la especificación: vuelva a analizar para poder exportar.
+          </div>
+        )}
+        <div className="toolbar" role="toolbar" aria-label="Herramientas de edición">
+          {(['separadores', 'recorte', 'ruido'] as Tool[]).map((t) => (
+            <button key={t} aria-pressed={tool === t} className={tool === t ? 'toggle on' : 'toggle'} onClick={() => setTool(t)}>
+              {t === 'separadores' ? 'Separadores' : t === 'recorte' ? 'Dibujar recorte' : 'Dibujar zona de ruido'}
+            </button>
+          ))}
+          <span className="sep" />
+          <button onClick={() => update(withSeparators(spec, addSeparator(seps, region), width, height))}>Agregar separador</button>
+          <button disabled={selectedSep === null} onClick={() => selectedSep !== null && (update(withSeparators(spec, seps.filter((_, i) => i !== selectedSep), width, height)), setSelectedSep(null))}>
+            Quitar separador
+          </button>
+        </div>
+        <GelCanvas
+          imageUrl={imageUrl}
+          width={width}
+          height={height}
+          svgRef={svgRef}
+          className={`tool-${tool}`}
+          svgProps={{ onPointerDown: onDown, onPointerMove: onMove, onPointerUp: onUp, onPointerCancel: onUp }}
+        >
+          {spec.crop && <rect x={spec.crop.x} y={spec.crop.y} width={spec.crop.width} height={spec.crop.height} className="ov-crop" vectorEffect="non-scaling-stroke" />}
+          {spec.noiseZone && (
+            <g>
+              <rect x={spec.noiseZone.x} y={spec.noiseZone.y} width={spec.noiseZone.width} height={spec.noiseZone.height} className="ov-noise" vectorEffect="non-scaling-stroke" />
+              <text x={spec.noiseZone.x + 4 * unit} y={spec.noiseZone.y + fs} fontSize={fs} className="ov-label">
+                Ruido
+              </text>
+            </g>
+          )}
+          {lanes.map((b, i) => (
+            <g key={i}>
+              <rect x={b.x} y={b.y} width={b.width} height={b.height} className={`ov-lane lane-${types[i].type}`} vectorEffect="non-scaling-stroke" />
+              <text x={b.x + 4 * unit} y={b.y + fs * 1.2} fontSize={fs} className="ov-label">
+                {i + 1} · {LANE_TYPE_LABEL[types[i].type]}
+              </text>
+            </g>
+          ))}
+          {seps.map((x, i) => (
+            <g key={`s${i}`} className={selectedSep === i ? 'sep-line selected' : 'sep-line'} data-testid={`separator-${i}`}>
+              <line x1={x} x2={x} y1={region.y} y2={region.y + region.height} vectorEffect="non-scaling-stroke" />
+              <rect x={x - 7 * unit} y={region.y} width={14 * unit} height={region.height} className="hit" onPointerDown={(e) => onSepDown(e, i)} />
+              <rect x={x - 6 * unit} y={region.y + region.height / 2 - 14 * unit + ((i % 3) - 1) * 44 * unit} width={12 * unit} height={28 * unit} rx={3 * unit} className="grip" onPointerDown={(e) => onSepDown(e, i)} />
+            </g>
+          ))}
+          {draft && <rect x={draft.x} y={draft.y} width={draft.width} height={draft.height} className={tool === 'recorte' ? 'ov-crop draft' : 'ov-noise draft'} vectorEffect="non-scaling-stroke" />}
+        </GelCanvas>
+        <p className="hint">
+          Arrastre las líneas verticales para ajustar los carriles. Con «Dibujar recorte» o «Dibujar zona de ruido» marque un rectángulo sobre la imagen.
+        </p>
+      </div>
+
+      <aside className="spec-side" aria-label="Controles de la especificación">
+        <div className="card">
+          <h2>Carriles</h2>
+          <div className="row wrap">
+            <Field label="Número de carriles">
+              <input type="number" min={1} max={40} value={lanes.length} onChange={(e) => setLaneCount(Number(e.target.value))} />
+            </Field>
+            <Field label="Esperados (opcional)" hint="Guía para redetectar">
+              <input type="number" min={1} value={expected} onChange={(e) => setExpected(e.target.value)} placeholder="auto" />
+            </Field>
+          </div>
+          <div className="row">
+            <button onClick={() => void detect()} disabled={detecting}>
+              Redetectar carriles
+            </button>
+            {previous && <button onClick={undoDetect}>Volver a la propuesta anterior</button>}
+            {detecting && (
+              <>
+                <Spinner label="Detectando carriles…" />
+                <button className="link" onClick={() => abort.current?.abort()}>
+                  Cancelar
+                </button>
+              </>
+            )}
+          </div>
+          <table className="table compact" aria-label="Tipo de cada carril">
+            <thead>
+              <tr>
+                <th>Carril</th>
+                <th>Tipo</th>
+              </tr>
+            </thead>
+            <tbody>
+              {types.map((l) => (
+                <tr key={l.index}>
+                  <td>{l.index}</td>
+                  <td>
+                    <select aria-label={`Tipo del carril ${l.index}`} value={l.type} onChange={(e) => setLaneType(l.index, e.target.value as LaneType)}>
+                      {(Object.keys(LANE_TYPE_LABEL) as LaneType[]).map((t) => (
+                        <option key={t} value={t}>
+                          {LANE_TYPE_LABEL[t]}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="card">
+          <h2>Recorte y rotación</h2>
+          <Field label="Rotación (°)" hint="Entre -45 y 45">
+            <input type="range" min={-45} max={45} step={0.1} value={spec.rotationDeg ?? 0} onChange={(e) => update({ ...spec, rotationDeg: Number(e.target.value) })} aria-label="Rotación en grados" />
+            <input type="number" min={-45} max={45} step={0.1} value={spec.rotationDeg ?? 0} onChange={(e) => update({ ...spec, rotationDeg: Number(e.target.value) })} aria-label="Rotación (valor)" />
+          </Field>
+          {(['crop', 'noiseZone'] as const).map((key) => (
+            <fieldset key={key} className="box-fields">
+              <legend>{key === 'crop' ? 'Recorte' : 'Zona de ruido'}</legend>
+              {spec[key] ? (
+                <>
+                  <div className="row wrap">
+                    {(['x', 'y', 'width', 'height'] as (keyof Box)[]).map((f) => (
+                      <label key={f} className="mini">
+                        {f === 'width' ? 'ancho' : f === 'height' ? 'alto' : f}
+                        <input type="number" value={spec[key]![f]} onChange={(e) => setBox(key, f, e.target.value)} />
+                      </label>
+                    ))}
+                  </div>
+                  <button className="link" onClick={() => clearBox(key)}>
+                    Quitar
+                  </button>
+                </>
+              ) : (
+                <span className="muted">No definido</span>
+              )}
+            </fieldset>
+          ))}
+        </div>
+
+        <div className="card">
+          <h2>Umbrales</h2>
+          <Field label={`Umbral de bandas: ${spec.bandThreshold.toFixed(2)}`}>
+            <input type="range" min={0} max={1} step={0.01} value={spec.bandThreshold} onChange={(e) => update({ ...spec, bandThreshold: Number(e.target.value) })} aria-label="Umbral de bandas" />
+          </Field>
+          <Field label={`Umbral de cuestionables: ${spec.questionableThreshold.toFixed(2)}`}>
+            <input type="range" min={0} max={1} step={0.01} value={spec.questionableThreshold} onChange={(e) => update({ ...spec, questionableThreshold: Number(e.target.value) })} aria-label="Umbral de cuestionables" />
+          </Field>
+        </div>
+
+        <div className="card">
+          <h2>Marcador de peso</h2>
+          <Field label="Nombre">
+            <input value={marker.name} onChange={(e) => setMarker({ name: e.target.value })} />
+          </Field>
+          <div className="row wrap">
+            <Field label="Unidad">
+              <select value={marker.unit} onChange={(e) => setMarker({ unit: e.target.value as 'bp' | 'kDa' })}>
+                {WEIGHT_UNITS.map((u) => (
+                  <option key={u}>{u}</option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Pesos conocidos (de mayor a menor)">
+              <input
+                value={weightsText}
+                aria-label="Pesos del marcador"
+                onChange={(e) => {
+                  setWeightsText(e.target.value);
+                  setMarker({ weights: parseWeights(e.target.value) });
+                }}
+              />
+            </Field>
+          </div>
+          <p className="hint" data-testid="weights-read">
+            Se leerán {marker.weights.length} pesos: {marker.weights.length ? marker.weights.join(' · ') : 'ninguno'}. Use coma o punto
+            como decimal y separe los pesos con espacio, «;» o «, ».
+          </p>
+          <button className="link" onClick={() => (setWeightsText(''), update({ ...spec, marker: undefined }))}>
+            Analizar sin marcador
+          </button>
+        </div>
+
+        {problems.map((p) => (
+          <div key={p} className="alert alert-error" role="alert">
+            {p}
+          </div>
+        ))}
+        {saveError && (
+          <div className="alert alert-error" role="alert">
+            No se pudo guardar la especificación: {saveError}
+          </div>
+        )}
+        <div className="row end sticky-actions">
+          <button className="primary big" onClick={() => void analyze()} disabled={problems.length > 0 || detecting}>
+            Analizar
+          </button>
+        </div>
+      </aside>
+    </section>
+  );
+}

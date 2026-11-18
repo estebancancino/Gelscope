@@ -1,0 +1,19 @@
+{
+  "name": "gelscope",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "apps/desktop"
+  ],
+  "scripts": {
+    "lint": "npm run lint -w apps/desktop && npm run lint:api",
+    "lint:api": "node scripts/py.mjs -m ruff check .",
+    "test": "npm run test -w apps/desktop && npm run test:api",
+    "test:api": "node scripts/py.mjs -m pytest",
+    "dev:api": "node scripts/py.mjs -m uvicorn gelscope_api.main:create_app --factory --reload --port 8000",
+    "dev:desktop": "npm run dev -w apps/desktop"
+  },
+  "allowScripts": {
+    "better-sqlite3@13.0.3": true
+  }
+}

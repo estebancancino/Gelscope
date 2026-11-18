@@ -1,0 +1,506 @@
+openapi: 3.0.3
+info:
+  title: Gelscope - API de análisis
+  version: 1.0.0
+  description: |
+    API REST que recibe imágenes de geles de electroforesis, ejecuta el modelo de segmentación
+    y devuelve carriles, bandas, confianza y peso molecular estimado.
+
+    Convenciones:
+    - Coordenadas en píxeles de la imagen original, con origen arriba a la izquierda.
+    - Fechas en ISO 8601 con zona horaria. Identificadores en UUID v4.
+    - Los errores siguen RFC 9457 (application/problem+json).
+    - Transporte HTTPS con TLS 1.3 (o 1.2). Sin autenticación en el MVP.
+    - La API procesa un trabajo a la vez, en orden de llegada.
+    - La imagen y los artefactos de un trabajo se eliminan al terminar, cancelar o expirar (máximo 1 hora).
+servers:
+  - url: https://{host}/v1
+    variables:
+      host:
+        default: gelscope.example.org
+        description: Dominio de la VPS
+tags:
+  - name: Salud
+  - name: Trabajos
+paths:
+  /health:
+    get:
+      tags: [Salud]
+      operationId: checkHealth
+      summary: Estado de la API y del modelo
+      description: Permite a la app verificar la conexión, la versión del modelo, los formatos admitidos, los límites y el largo de la cola.
+      responses:
+        '200':
+          description: API y modelo disponibles
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HealthInfo' }
+              example:
+                status: ok
+                apiVersion: 1.0.0
+                model: { name: gelscope-seg, version: 0.3.1, loaded: true }
+                acceptedFormats: [image/tiff, image/png, image/jpeg]
+                limits: { maxImageBytes: 52428800, jobTtlSeconds: 3600 }
+                queue: { pending: 1, running: 1 }
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /jobs:
+    post:
+      tags: [Trabajos]
+      operationId: submitJob
+      summary: Crear un trabajo de análisis
+      description: |
+        Recibe la imagen, la tarea y la especificación. Es idempotente por jobId: repetir la solicitud con el mismo
+        jobId y la misma imagen devuelve el trabajo existente sin duplicarlo (RF-06, RNF-DIS-02).
+        task = lanes devuelve solo la propuesta de carriles; task = full ejecuta el análisis completo y exige spec.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [jobId, task, image, metadata]
+              properties:
+                jobId:
+                  type: string
+                  format: uuid
+                  description: Identificador generado por la app antes del envío.
+                task:
+                  type: string
+                  enum: [lanes, full]
+                image:
+                  type: string
+                  format: binary
+                  description: Imagen TIFF, PNG o JPEG.
+                metadata:
+                  $ref: '#/components/schemas/JobMetadata'
+                spec:
+                  $ref: '#/components/schemas/Spec'
+            encoding:
+              metadata: { contentType: application/json }
+              spec: { contentType: application/json }
+              image: { contentType: 'image/tiff, image/png, image/jpeg' }
+      responses:
+        '202':
+          description: Trabajo aceptado y encolado
+          headers:
+            Location:
+              description: URL del estado del trabajo
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JobAccepted' }
+              example:
+                jobId: 3f2a9c1e-5b7d-4e8a-9c21-7d4e5f6a8b90
+                state: queued
+                queuePosition: 1
+                expiresAt: '2026-10-16T11:00:00-03:00'
+        '200':
+          description: El trabajo ya existía con el mismo jobId e imagen (reintento idempotente)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JobAccepted' }
+        '409':
+          $ref: '#/components/responses/JobConflict'
+        '413':
+          $ref: '#/components/responses/ImageTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMedia'
+        '422':
+          $ref: '#/components/responses/InvalidSpec'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /jobs/{jobId}:
+    parameters:
+      - $ref: '#/components/parameters/JobId'
+    get:
+      tags: [Trabajos]
+      operationId: getJobStatus
+      summary: Consultar estado y progreso
+      description: La app consulta este endpoint periódicamente (polling) respetando Retry-After (RF-07).
+      responses:
+        '200':
+          description: Estado actual del trabajo
+          headers:
+            Retry-After:
+              description: Segundos sugeridos antes de la siguiente consulta
+              schema: { type: integer, example: 2 }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JobStatus' }
+              example:
+                jobId: 3f2a9c1e-5b7d-4e8a-9c21-7d4e5f6a8b90
+                task: full
+                state: running
+                stage: bands
+                progress: 0.6
+                queuePosition: 0
+                cancellable: true
+                createdAt: '2026-10-16T10:00:00-03:00'
+                updatedAt: '2026-10-16T10:00:21-03:00'
+                expiresAt: '2026-10-16T11:00:00-03:00'
+        '404':
+          $ref: '#/components/responses/JobNotFound'
+    delete:
+      tags: [Trabajos]
+      operationId: cancelJob
+      summary: Cancelar el trabajo y eliminar sus datos temporales
+      description: |
+        Cancela un trabajo en cola o en ejecución y elimina la imagen y los artefactos del servidor.
+        La app también lo llama después de guardar el resultado, para borrar la copia remota (RF-27).
+        Es idempotente: repetirlo devuelve 200.
+      responses:
+        '200':
+          description: Trabajo cancelado o datos remotos eliminados
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JobDeleted' }
+              example:
+                jobId: 3f2a9c1e-5b7d-4e8a-9c21-7d4e5f6a8b90
+                state: cancelled
+                tempDataDeleted: true
+        '404':
+          $ref: '#/components/responses/JobNotFound'
+  /jobs/{jobId}/result:
+    parameters:
+      - $ref: '#/components/parameters/JobId'
+    get:
+      tags: [Trabajos]
+      operationId: getJobResult
+      summary: Obtener el resultado de un trabajo completado
+      description: Devuelve carriles, bandas, confianza, peso molecular y advertencias (RF-08 a RF-15). Con task = lanes, las bandas vienen vacías.
+      responses:
+        '200':
+          description: Resultado del análisis
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AnalysisResult' }
+              example:
+                jobId: 3f2a9c1e-5b7d-4e8a-9c21-7d4e5f6a8b90
+                task: full
+                model: { name: gelscope-seg, version: 0.3.1 }
+                image: { width: 1600, height: 1200 }
+                appliedSpec:
+                  crop: { x: 40, y: 30, width: 1500, height: 1100 }
+                  rotationDeg: 0.5
+                  laneCount: 2
+                  laneSeparatorsX: [790]
+                  lanes: [ { index: 1, type: marker }, { index: 2, type: sample } ]
+                  bandThreshold: 0.5
+                  questionableThreshold: 0.7
+                  marker: { name: Ladder 1 kb, unit: bp, weights: [10000, 5000, 3000, 1000, 500] }
+                lanes:
+                  - index: 1
+                    box: { x: 40, y: 30, width: 750, height: 1100 }
+                    type: marker
+                    signal: present
+                    confidence: 0.97
+                    questionable: false
+                    reasons: []
+                    bands:
+                      - id: b-1-1
+                        box: { x: 60, y: 200, width: 700, height: 18 }
+                        yCenter: 209
+                        confidence: 0.95
+                        molecularWeight: { value: 10000, unit: bp }
+                        questionable: false
+                        reasons: []
+                  - index: 2
+                    box: { x: 790, y: 30, width: 750, height: 1100 }
+                    type: sample
+                    signal: present
+                    confidence: 0.91
+                    questionable: true
+                    reasons: [low_confidence_band]
+                    bands:
+                      - id: b-2-1
+                        box: { x: 810, y: 640, width: 700, height: 15 }
+                        yCenter: 647.5
+                        confidence: 0.62
+                        molecularWeight: { value: 1200, unit: bp }
+                        questionable: true
+                        reasons: [below_questionable_threshold]
+                summary: { laneCount: 2, bandCount: 2, questionableCount: 1, markerLaneIndex: 1 }
+                warnings: []
+        '404':
+          $ref: '#/components/responses/JobNotFound'
+        '409':
+          $ref: '#/components/responses/JobNotReady'
+        '410':
+          $ref: '#/components/responses/JobExpired'
+components:
+  parameters:
+    JobId:
+      name: jobId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  schemas:
+    HealthInfo:
+      type: object
+      required: [status, apiVersion, model, acceptedFormats, limits, queue]
+      properties:
+        status: { type: string, enum: [ok, degraded] }
+        warning:
+          type: string
+          description: 'Motivo del estado degraded (p. ej. MODEL_PATH definido pero el modelo no cargó). Ver D-67.'
+        apiVersion: { type: string }
+        model:
+          type: object
+          required: [name, version, loaded]
+          properties:
+            name: { type: string }
+            version: { type: string }
+            loaded: { type: boolean }
+        acceptedFormats:
+          type: array
+          items: { type: string, enum: [image/tiff, image/png, image/jpeg] }
+        limits:
+          type: object
+          required: [maxImageBytes, jobTtlSeconds]
+          properties:
+            maxImageBytes: { type: integer, description: 'Valor por definir (DP-03)' }
+            jobTtlSeconds: { type: integer, maximum: 3600 }
+        queue:
+          type: object
+          required: [pending, running]
+          properties:
+            pending: { type: integer, minimum: 0 }
+            running: { type: integer, minimum: 0, maximum: 1 }
+    JobMetadata:
+      type: object
+      description: Metadatos mínimos. No incluye datos de la muestra ni del analista.
+      required: [imageSha256, format, width, height, clientVersion]
+      properties:
+        imageSha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+        format: { type: string, enum: [tiff, png, jpeg] }
+        width: { type: integer, minimum: 1 }
+        height: { type: integer, minimum: 1 }
+        clientVersion: { type: string }
+    Box:
+      type: object
+      required: [x, y, width, height]
+      properties:
+        x: { type: integer, minimum: 0 }
+        y: { type: integer, minimum: 0 }
+        width: { type: integer, minimum: 1 }
+        height: { type: integer, minimum: 1 }
+    LaneType:
+      type: string
+      enum: [marker, control, sample, empty, excluded]
+    Spec:
+      type: object
+      description: Especificación del análisis (RF-09, RF-10). Obligatoria si task = full.
+      required: [bandThreshold, questionableThreshold]
+      properties:
+        crop: { $ref: '#/components/schemas/Box' }
+        rotationDeg: { type: number, minimum: -45, maximum: 45, default: 0 }
+        laneCount: { type: integer, minimum: 1, maximum: 200 }
+        laneSeparatorsX:
+          type: array
+          maxItems: 200
+          items: { type: integer, minimum: 0 }
+        lanes:
+          type: array
+          maxItems: 200
+          items:
+            type: object
+            required: [index, type]
+            properties:
+              index: { type: integer, minimum: 1 }
+              type: { $ref: '#/components/schemas/LaneType' }
+        noiseZone: { $ref: '#/components/schemas/Box' }
+        bandThreshold: { type: number, minimum: 0, maximum: 1 }
+        questionableThreshold: { type: number, minimum: 0, maximum: 1 }
+        marker:
+          type: object
+          required: [name, unit, weights]
+          properties:
+            name: { type: string }
+            unit: { type: string, enum: [bp, kDa] }
+            weights:
+              type: array
+              description: Pesos conocidos del marcador, de mayor a menor
+              items: { type: number, exclusiveMinimum: true, minimum: 0 }
+    JobState:
+      type: string
+      enum: [queued, running, completed, failed, cancelled, expired]
+    JobAccepted:
+      type: object
+      required: [jobId, state, expiresAt]
+      properties:
+        jobId: { type: string, format: uuid }
+        state: { $ref: '#/components/schemas/JobState' }
+        queuePosition: { type: integer, minimum: 0 }
+        expiresAt: { type: string, format: date-time }
+    JobStatus:
+      type: object
+      required: [jobId, task, state, progress, cancellable, createdAt, updatedAt]
+      properties:
+        jobId: { type: string, format: uuid }
+        task: { type: string, enum: [lanes, full] }
+        state: { $ref: '#/components/schemas/JobState' }
+        stage:
+          type: string
+          nullable: true
+          enum: [preparing, lanes, bands, molecular_weight]
+          description: Etapas que muestra la vista Procesando (RF-07)
+        progress: { type: number, minimum: 0, maximum: 1 }
+        queuePosition: { type: integer, minimum: 0 }
+        cancellable: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+        error: { $ref: '#/components/schemas/Problem' }
+    JobDeleted:
+      type: object
+      required: [jobId, state, tempDataDeleted]
+      properties:
+        jobId: { type: string, format: uuid }
+        state: { $ref: '#/components/schemas/JobState' }
+        tempDataDeleted: { type: boolean }
+    MolecularWeight:
+      type: object
+      nullable: true
+      required: [value, unit]
+      properties:
+        value: { type: number }
+        unit: { type: string, enum: [bp, kDa] }
+    Band:
+      type: object
+      required: [id, box, yCenter, confidence, molecularWeight, questionable, reasons]
+      properties:
+        id: { type: string }
+        box: { $ref: '#/components/schemas/Box' }
+        yCenter: { type: number }
+        confidence: { type: number, minimum: 0, maximum: 1 }
+        molecularWeight: { $ref: '#/components/schemas/MolecularWeight' }
+        questionable: { type: boolean }
+        reasons:
+          type: array
+          items: { type: string }
+    Lane:
+      type: object
+      required: [index, box, type, signal, confidence, questionable, reasons, bands]
+      properties:
+        index: { type: integer, minimum: 1 }
+        box: { $ref: '#/components/schemas/Box' }
+        type: { $ref: '#/components/schemas/LaneType' }
+        signal:
+          type: string
+          enum: [present, absent, empty, excluded]
+          description: Presencia o ausencia de bandas según el umbral activo (RF-13)
+        confidence: { type: number, minimum: 0, maximum: 1 }
+        questionable: { type: boolean }
+        reasons:
+          type: array
+          items: { type: string }
+        bands:
+          type: array
+          items: { $ref: '#/components/schemas/Band' }
+    Warning:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          enum: [no_valid_marker, saturated_image, blurry_image, incomplete_gel]
+        message: { type: string }
+    AnalysisResult:
+      type: object
+      required: [jobId, task, model, image, appliedSpec, lanes, summary, warnings]
+      properties:
+        jobId: { type: string, format: uuid }
+        task: { type: string, enum: [lanes, full] }
+        model:
+          type: object
+          required: [name, version]
+          properties:
+            name: { type: string }
+            version: { type: string }
+        image:
+          type: object
+          required: [width, height]
+          properties:
+            width: { type: integer }
+            height: { type: integer }
+        appliedSpec: { $ref: '#/components/schemas/Spec' }
+        lanes:
+          type: array
+          items: { $ref: '#/components/schemas/Lane' }
+        summary:
+          type: object
+          required: [laneCount, bandCount, questionableCount]
+          properties:
+            laneCount: { type: integer }
+            bandCount: { type: integer }
+            questionableCount: { type: integer }
+            markerLaneIndex: { type: integer, nullable: true }
+        warnings:
+          type: array
+          items: { $ref: '#/components/schemas/Warning' }
+    Problem:
+      type: object
+      description: Error en formato RFC 9457
+      required: [type, title, status, code]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        code:
+          type: string
+          enum: [image_too_large, unsupported_media, invalid_spec, job_conflict, job_not_found, job_not_ready, job_expired, model_error, service_unavailable]
+        jobId: { type: string, format: uuid }
+  responses:
+    ImageTooLarge:
+      description: La imagen supera el tamaño máximo
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          example: { type: 'https://gelscope/errors/image-too-large', title: Imagen demasiado grande, status: 413, code: image_too_large }
+    UnsupportedMedia:
+      description: Formato distinto de TIFF, PNG o JPEG, o archivo ilegible
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          example: { type: 'https://gelscope/errors/unsupported-media', title: Formato no admitido, status: 415, code: unsupported_media }
+    InvalidSpec:
+      description: Falta la spec con task = full o sus valores no son válidos
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          example: { type: 'https://gelscope/errors/invalid-spec', title: Especificación no válida, status: 422, detail: 'bandThreshold debe estar entre 0 y 1', code: invalid_spec }
+    JobConflict:
+      description: El jobId ya existe con una imagen distinta
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          example: { type: 'https://gelscope/errors/job-conflict', title: Conflicto de trabajo, status: 409, code: job_conflict }
+    JobNotFound:
+      description: No existe un trabajo con ese jobId
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          example: { type: 'https://gelscope/errors/job-not-found', title: Trabajo no encontrado, status: 404, code: job_not_found }
+    JobNotReady:
+      description: El trabajo todavía no termina o terminó sin resultado (failed o cancelled)
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          example: { type: 'https://gelscope/errors/job-not-ready', title: Resultado no disponible, status: 409, code: job_not_ready }
+    JobExpired:
+      description: El resultado expiró y sus datos ya fueron eliminados
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          example: { type: 'https://gelscope/errors/job-expired', title: Trabajo expirado, status: 410, code: job_expired }
+    ServiceUnavailable:
+      description: El modelo no está cargado o la API no puede aceptar trabajos
+      headers:
+        Retry-After:
+          schema: { type: integer }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          example: { type: 'https://gelscope/errors/service-unavailable', title: Servicio no disponible, status: 503, code: service_unavailable }

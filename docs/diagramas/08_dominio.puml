@@ -1,0 +1,136 @@
+@startuml dominio
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam class {
+  BackgroundColor #EAF2FB
+  BorderColor #2F6DB5
+  ArrowColor #444444
+}
+hide circle
+hide methods
+title Gelscope - Modelo de dominio
+
+class Analista {
+  nombre
+}
+class "Análisis" as Analisis {
+  códigoMuestra
+  fechaCreación
+  descripción
+  notas
+  estado
+  resultadoObsoleto
+}
+class Imagen {
+  rutaLocal
+  formato
+  ancho
+  alto
+  hash
+  fechaImportación
+}
+class "Especificación" as Spec {
+  recorte
+  rotación
+  númeroDeCarriles
+  separadores
+  zonaDeRuido
+  umbralDeBandas
+  umbralDeCuestionable
+  escalaDelMarcador
+}
+class "Trabajo de análisis" as Trabajo {
+  tarea
+  estado
+  etapa
+  progreso
+  fechaEnvío
+}
+class "Resultado del modelo" as Resultado {
+  versiónDelModelo
+  fechaRecepción
+  advertencias
+  vigente
+}
+abstract class "Elemento detectado" as Elemento {
+  coordenadas
+  confianza
+  cuestionable
+  motivos
+  estadoDeRevisión
+}
+class Carril {
+  número
+  tipo
+  señal
+}
+class Banda {
+  posición
+  pesoMolecular
+}
+class "Decisión de revisión" as Decision {
+  acción
+  valorAnterior
+  valorNuevo
+  fecha
+}
+class "Exportación" as Exportacion {
+  formatos
+  carpetaDestino
+  nombresDeArchivo
+  fecha
+  resultado
+}
+class "Registro de auditoría" as Auditoria {
+  acción
+  fecha
+  valorAnterior
+  valorNuevo
+}
+class "Configuración predeterminada" as Config {
+  marcador
+  umbrales
+  carpetaDeExportación
+  formatos
+}
+
+enum "Estado del análisis" as EA {
+  borrador
+  procesando
+  pendiente de revisión
+  revisado
+  exportado
+}
+enum "Tipo de carril" as TC {
+  marcador
+  control
+  muestra
+  vacío
+  excluido
+}
+enum "Acción de revisión" as AR {
+  confirmar
+  descartar
+  corregir
+}
+
+Analista "1" -- "0..*" Analisis : registra >
+Analisis "1" *-- "1" Imagen : analiza >
+Analisis "1" *-- "1" Spec : se configura con >
+Analisis "1" -- "0..*" Trabajo : se procesa en >
+Trabajo "1" -- "0..1" Resultado : produce >
+Analisis "1" *-- "0..*" Resultado : conserva >
+Resultado "1" *-- "1..*" Carril : contiene >
+Carril "1" *-- "0..*" Banda : contiene >
+Elemento <|-- Carril
+Elemento <|-- Banda
+Decision "0..*" -- "1" Elemento : sobre >
+Analista "1" -- "0..*" Decision : toma >
+Analisis "1" -- "0..*" Exportacion : genera >
+Analisis "1" -- "0..*" Auditoria : registra >
+Analista "1" -- "0..*" Auditoria : realiza >
+Config ..> Spec : valores iniciales
+Analisis .. EA
+Carril .. TC
+Decision .. AR
+@enduml

@@ -1,0 +1,194 @@
+@startuml base_de_datos
+!theme plain
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam linetype ortho
+hide circle
+skinparam class {
+  BackgroundColor #FFFFFF
+  BorderColor #2F6DB5
+  HeaderBackgroundColor #EAF2FB
+}
+title Gelscope - Modelo físico de la base de datos local (SQLite)
+
+entity "analista" as analista {
+  <b>id</b> : INTEGER <<PK>>
+  --
+  nombre : TEXT <<UQ>> <<NN>>
+  creado_en : TEXT <<NN>>
+}
+entity "analisis" as analisis {
+  <b>id</b> : TEXT <<PK>>
+  --
+  codigo_muestra : TEXT <<NN>>
+  analista_id : INTEGER <<FK>> <<NN>>
+  creado_en : TEXT <<NN>>
+    descripcion : TEXT
+    notas : TEXT
+  estado : TEXT <<NN>>
+  resultado_obsoleto : INTEGER <<NN>>
+    version_modelo : TEXT
+}
+entity "imagen" as imagen {
+  <b>id</b> : INTEGER <<PK>>
+  --
+  analisis_id : TEXT <<FK>> <<UQ>> <<NN>>
+  ruta_local : TEXT <<NN>>
+    ruta_origen : TEXT
+  formato : TEXT <<NN>>
+  ancho_px : INTEGER <<NN>>
+  alto_px : INTEGER <<NN>>
+  sha256 : TEXT <<NN>>
+  importada_en : TEXT <<NN>>
+    ruta_anotada : TEXT
+}
+entity "especificacion" as especificacion {
+  <b>id</b> : INTEGER <<PK>>
+  --
+  analisis_id : TEXT <<FK>> <<UQ>> <<NN>>
+    recorte_x : INTEGER
+    recorte_y : INTEGER
+    recorte_ancho : INTEGER
+    recorte_alto : INTEGER
+  rotacion_grados : REAL <<NN>>
+    numero_carriles : INTEGER
+    separadores_x_json : TEXT
+    zona_ruido_json : TEXT
+  umbral_bandas : REAL <<NN>>
+  umbral_cuestionable : REAL <<NN>>
+    marcador_nombre : TEXT
+    marcador_escala_json : TEXT
+  actualizada_en : TEXT <<NN>>
+}
+entity "especificacion_carril" as especificacion_carril {
+  <b>especificacion_id</b> : INTEGER <<PK>> <<FK>>
+  <b>indice</b> : INTEGER <<PK>>
+  --
+  tipo : TEXT <<NN>>
+}
+entity "trabajo" as trabajo {
+  <b>id</b> : TEXT <<PK>>
+  --
+  analisis_id : TEXT <<FK>> <<NN>>
+  tarea : TEXT <<NN>>
+  estado : TEXT <<NN>>
+    etapa : TEXT
+  enviado_en : TEXT <<NN>>
+    finalizado_en : TEXT
+    error_codigo : TEXT
+}
+entity "resultado" as resultado {
+  <b>id</b> : INTEGER <<PK>>
+  --
+  analisis_id : TEXT <<FK>> <<NN>>
+  trabajo_id : TEXT <<FK>> <<UQ>> <<NN>>
+  modelo_nombre : TEXT <<NN>>
+  modelo_version : TEXT <<NN>>
+  recibido_en : TEXT <<NN>>
+  vigente : INTEGER <<NN>>
+    advertencias_json : TEXT
+    resumen_json : TEXT
+}
+entity "carril" as carril {
+  <b>id</b> : INTEGER <<PK>>
+  --
+  resultado_id : INTEGER <<FK>> <<NN>>
+  indice : INTEGER <<NN>>
+  caja_x : INTEGER <<NN>>
+  caja_y : INTEGER <<NN>>
+  caja_ancho : INTEGER <<NN>>
+  caja_alto : INTEGER <<NN>>
+  tipo : TEXT <<NN>>
+  senal : TEXT <<NN>>
+  confianza : REAL <<NN>>
+  cuestionable : INTEGER <<NN>>
+    motivos_json : TEXT
+  estado_revision : TEXT <<NN>>
+}
+entity "banda" as banda {
+  <b>id</b> : INTEGER <<PK>>
+  --
+  carril_id : INTEGER <<FK>> <<NN>>
+  caja_x : INTEGER <<NN>>
+  caja_y : INTEGER <<NN>>
+  caja_ancho : INTEGER <<NN>>
+  caja_alto : INTEGER <<NN>>
+  y_centro : REAL <<NN>>
+  confianza : REAL <<NN>>
+    peso_molecular : REAL
+    unidad_peso : TEXT
+  cuestionable : INTEGER <<NN>>
+    motivos_json : TEXT
+  estado_revision : TEXT <<NN>>
+}
+entity "decision_revision" as decision_revision {
+  <b>id</b> : INTEGER <<PK>>
+  --
+  analisis_id : TEXT <<FK>> <<NN>>
+    carril_id : INTEGER <<FK>>
+    banda_id : INTEGER <<FK>>
+  accion : TEXT <<NN>>
+    valor_anterior_json : TEXT
+    valor_nuevo_json : TEXT
+  analista_id : INTEGER <<FK>> <<NN>>
+  decidida_en : TEXT <<NN>>
+  deshecha : INTEGER <<NN>>
+}
+entity "exportacion" as exportacion {
+  <b>id</b> : INTEGER <<PK>>
+  --
+  analisis_id : TEXT <<FK>> <<NN>>
+  resultado_id : INTEGER <<FK>> <<NN>>
+  carpeta_destino : TEXT <<NN>>
+  exportada_en : TEXT <<NN>>
+  resultado : TEXT <<NN>>
+    mensaje_error : TEXT
+}
+entity "archivo_exportado" as archivo_exportado {
+  <b>id</b> : INTEGER <<PK>>
+  --
+  exportacion_id : INTEGER <<FK>> <<NN>>
+  formato : TEXT <<NN>>
+  nombre_archivo : TEXT <<NN>>
+}
+entity "auditoria" as auditoria {
+  <b>id</b> : INTEGER <<PK>>
+  --
+    analisis_id : TEXT <<FK>>
+    analista_id : INTEGER <<FK>>
+  accion : TEXT <<NN>>
+  entidad : TEXT <<NN>>
+    entidad_id : TEXT
+    valor_anterior : TEXT
+    valor_nuevo : TEXT
+  ocurrida_en : TEXT <<NN>>
+}
+entity "configuracion" as configuracion {
+  <b>clave</b> : TEXT <<PK>>
+  --
+  valor : TEXT <<NN>>
+  actualizada_en : TEXT <<NN>>
+}
+
+analista ||--o{ analisis
+analisis ||--o| imagen
+analisis ||--o| especificacion
+especificacion ||--o{ especificacion_carril
+analisis ||--o{ trabajo
+trabajo ||--o| resultado
+analisis ||--o{ resultado
+resultado ||--o{ carril
+carril ||--o{ banda
+analista ||--o{ decision_revision
+banda |o--o{ decision_revision
+carril |o--o{ decision_revision
+analisis ||--o{ decision_revision
+resultado ||--o{ exportacion
+analisis ||--o{ exportacion
+exportacion ||--o{ archivo_exportado
+analista |o--o{ auditoria
+analisis |o--o{ auditoria
+legend right
+  = NOT NULL   PK = clave primaria   FK = clave foránea   UQ = único <<NN>>
+endlegend
+@enduml

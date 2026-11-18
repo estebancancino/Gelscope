@@ -1,0 +1,26 @@
+# Gelscope · Caddy delante del contenedor `api` (docker compose --profile proxy up -d).
+# GELSCOPE_DOMAIN: dominio real (DNS apuntando al servidor, puertos 80 y 443 abiertos).
+# RNF-SEG-01: TLS 1.2 como mínimo.
+
+{$GELSCOPE_DOMAIN} {
+	tls {
+		protocols tls1.2 tls1.3
+	}
+
+	request_body {
+		max_size 51MiB
+	}
+
+	reverse_proxy api:8000 {
+		transport http {
+			read_timeout 120s
+			write_timeout 300s
+		}
+	}
+
+	# Solo se exponen las rutas de la API.
+	@fuera_de_api not path /v1/*
+	respond @fuera_de_api "No encontrado" 404
+
+	encode gzip
+}

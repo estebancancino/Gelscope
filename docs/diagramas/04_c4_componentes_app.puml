@@ -1,0 +1,49 @@
+@startuml c4_3b_componentes_app
+!include <C4/C4_Component>
+LAYOUT_TOP_DOWN()
+title Gelscope - Diagrama C4 Nivel 3: Componentes de la aplicación de escritorio
+
+Person(analista, "Analista de laboratorio", "")
+System_Ext(camara, "Software de captura de la cámara", "Carpeta con imágenes del gel.")
+Container(api, "API de análisis", "Python + FastAPI", "5 endpoints REST.")
+ContainerDb(db, "Base de datos local", "SQLite", "Historial y auditoría.")
+ContainerDb(fs, "Archivos locales", "Sistema de archivos", "Imágenes, exportaciones, respaldos y logs.")
+
+Container_Boundary(app, "Aplicación de escritorio") {
+  Boundary(renderer, "Proceso de interfaz (renderer)") {
+    Component(vistas, "Vistas", "HTML/CSS/JS", "Importar, Especificar, Procesando, Resultados, Exportar, Historial y Configuración (SRS 3.1.1).")
+    Component(flujo, "Orquestador de flujo", "JavaScript", "Coordina el análisis de Importar a Exportar, el polling, la cancelación, la revisión y los valores predeterminados.")
+  }
+  Boundary(main, "Proceso principal (Node.js)") {
+    Component(ipc, "Puente IPC", "Electron IPC", "Expone a la interfaz solo los servicios del proceso principal; la interfaz no accede a SQLite ni a la red.")
+    Component(cliente, "Cliente API", "Node.js", "Único punto que habla con la VPS. Reintenta sin duplicar y traduce los errores problem+json.")
+    Component(importacion, "Importación", "Node.js", "Valida formato, dimensiones y hash de la imagen y la copia a la carpeta administrada (RF-01 a RF-03).")
+    Component(repo, "Repositorio local", "Node.js + SQLite", "Persistencia transaccional de análisis, especificaciones, resultados, decisiones y auditoría.")
+    Component(respaldo, "Respaldo", "Node.js", "Crea y restaura respaldos de la base y los archivos (RF-26).")
+    Component(export, "Exportación", "Node.js", "Genera PDF, CSV y PNG anotado solo con datos locales (RF-21 a RF-24).")
+    Component(logger, "Registro de errores", "Node.js", "Registra errores con fecha, módulo y jobId en la carpeta de logs (RNF-MAN-02).")
+  }
+}
+
+Rel(analista, vistas, "Usa")
+Rel(vistas, flujo, "Acciones del usuario")
+Rel(flujo, ipc, "Invoca servicios", "IPC")
+Rel(ipc, cliente, "Trabajos remotos")
+Rel(ipc, importacion, "Valida e importa")
+Rel(ipc, repo, "Crea, guarda y consulta")
+Rel(ipc, export, "Exporta")
+Rel(ipc, respaldo, "Respalda y restaura")
+Rel(export, repo, "Lee análisis y registra exportación")
+Rel(cliente, logger, "Informa errores")
+
+Rel(importacion, camara, "Lee imagen seleccionada", "TIFF / PNG / JPEG")
+Rel(importacion, fs, "Copia a carpeta administrada")
+Rel(export, fs, "Escribe PDF, CSV y PNG")
+Rel(logger, fs, "Escribe en logs/")
+Rel(repo, db, "Lee y escribe", "SQL")
+Rel(respaldo, db, "Copia base de datos")
+Rel(respaldo, fs, "Copia archivos administrados")
+Rel(cliente, api, "/health y /jobs", "HTTPS / JSON")
+
+SHOW_LEGEND()
+@enduml

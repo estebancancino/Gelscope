@@ -1,0 +1,176 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="Defs_Gelscope" targetNamespace="http://gelscope/bpmn">
+  <bpmn:collaboration id="Collab">
+    <bpmn:participant id="P_gelscope" name="Gelscope: análisis de un gel" processRef="Proc_gelscope" />
+  </bpmn:collaboration>
+  <bpmn:process id="Proc_gelscope" isExecutable="false">
+    <bpmn:laneSet id="LS">
+      <bpmn:lane id="L_AN" name="Analista de laboratorio">
+        <bpmn:flowNodeRef>S_gel</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_sel</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_reg</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_spec</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>G_redet</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_rev</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_fmt</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="L_APP" name="Aplicación de escritorio">
+        <bpmn:flowNodeRef>T_val</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>G_val</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_err</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_copy</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_crear</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_prop</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_send</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_fail</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_save</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>G_q</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>G_join</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_exp</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>E_ok</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="L_API" name="API de análisis (VPS)">
+        <bpmn:flowNodeRef>T_lanes</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_queue</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_exec</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>B_cancel</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_cancel</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>G_ok</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_purge1</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>S_timer</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>T_purgeExp</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>E_purge</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="S_gel" name="Gel fotografiado"><bpmn:outgoing>F_1</bpmn:outgoing></bpmn:startEvent>
+    <bpmn:userTask id="T_sel" name="Seleccionar imagen del gel"><bpmn:incoming>F_1</bpmn:incoming><bpmn:incoming>F_6</bpmn:incoming><bpmn:outgoing>F_2</bpmn:outgoing></bpmn:userTask>
+    <bpmn:serviceTask id="T_val" name="Validar imagen"><bpmn:incoming>F_2</bpmn:incoming><bpmn:outgoing>F_3</bpmn:outgoing></bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="G_val" name="¿Imagen válida?"><bpmn:incoming>F_3</bpmn:incoming><bpmn:outgoing>F_4</bpmn:outgoing><bpmn:outgoing>F_5</bpmn:outgoing></bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="T_err" name="Mostrar error de formato"><bpmn:incoming>F_5</bpmn:incoming><bpmn:outgoing>F_6</bpmn:outgoing></bpmn:serviceTask>
+    <bpmn:serviceTask id="T_copy" name="Copiar imagen a carpeta administrada"><bpmn:incoming>F_4</bpmn:incoming><bpmn:outgoing>F_7</bpmn:outgoing></bpmn:serviceTask>
+    <bpmn:userTask id="T_reg" name="Registrar datos de la muestra"><bpmn:incoming>F_7</bpmn:incoming><bpmn:outgoing>F_8</bpmn:outgoing></bpmn:userTask>
+    <bpmn:serviceTask id="T_crear" name="Crear análisis (borrador)"><bpmn:incoming>F_8</bpmn:incoming><bpmn:outgoing>F_9</bpmn:outgoing></bpmn:serviceTask>
+    <bpmn:sendTask id="T_prop" name="Solicitar propuesta de carriles"><bpmn:incoming>F_9</bpmn:incoming><bpmn:incoming>F_13</bpmn:incoming><bpmn:outgoing>F_10</bpmn:outgoing></bpmn:sendTask>
+    <bpmn:serviceTask id="T_lanes" name="Detectar y clasificar carriles"><bpmn:incoming>F_10</bpmn:incoming><bpmn:outgoing>F_11</bpmn:outgoing></bpmn:serviceTask>
+    <bpmn:userTask id="T_spec" name="Ajustar especificación"><bpmn:incoming>F_11</bpmn:incoming><bpmn:incoming>F_22</bpmn:incoming><bpmn:outgoing>F_12</bpmn:outgoing></bpmn:userTask>
+    <bpmn:exclusiveGateway id="G_redet" name="¿Redetectar carriles?"><bpmn:incoming>F_12</bpmn:incoming><bpmn:outgoing>F_13</bpmn:outgoing><bpmn:outgoing>F_14</bpmn:outgoing></bpmn:exclusiveGateway>
+    <bpmn:sendTask id="T_send" name="Enviar trabajo de análisis"><bpmn:incoming>F_14</bpmn:incoming><bpmn:outgoing>F_15</bpmn:outgoing></bpmn:sendTask>
+    <bpmn:serviceTask id="T_queue" name="Encolar trabajo"><bpmn:incoming>F_15</bpmn:incoming><bpmn:outgoing>F_16</bpmn:outgoing></bpmn:serviceTask>
+    <bpmn:serviceTask id="T_exec" name="Analizar imagen (carriles, bandas y peso molecular)"><bpmn:incoming>F_16</bpmn:incoming><bpmn:outgoing>F_17</bpmn:outgoing></bpmn:serviceTask>
+    <bpmn:boundaryEvent id="B_cancel" name="Analista cancela" attachedToRef="T_exec" cancelActivity="true"><bpmn:outgoing>F_18</bpmn:outgoing><bpmn:messageEventDefinition id="B_cancel_md" /></bpmn:boundaryEvent>
+    <bpmn:serviceTask id="T_cancel" name="Cancelar trabajo y eliminar temporales"><bpmn:incoming>F_18</bpmn:incoming><bpmn:outgoing>F_19</bpmn:outgoing></bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="G_ok" name="¿Análisis exitoso?"><bpmn:incoming>F_17</bpmn:incoming><bpmn:outgoing>F_20</bpmn:outgoing><bpmn:outgoing>F_21</bpmn:outgoing></bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="T_fail" name="Informar estado y volver a Especificar"><bpmn:incoming>F_19</bpmn:incoming><bpmn:incoming>F_21</bpmn:incoming><bpmn:outgoing>F_22</bpmn:outgoing></bpmn:serviceTask>
+    <bpmn:serviceTask id="T_save" name="Guardar resultado localmente"><bpmn:incoming>F_20</bpmn:incoming><bpmn:outgoing>F_23</bpmn:outgoing></bpmn:serviceTask>
+    <bpmn:serviceTask id="T_purge1" name="Eliminar imagen y artefactos temporales"><bpmn:incoming>F_23</bpmn:incoming><bpmn:outgoing>F_24</bpmn:outgoing></bpmn:serviceTask>
+    <bpmn:exclusiveGateway id="G_q" name="¿Hay resultados cuestionables?"><bpmn:incoming>F_24</bpmn:incoming><bpmn:outgoing>F_25</bpmn:outgoing><bpmn:outgoing>F_26</bpmn:outgoing></bpmn:exclusiveGateway>
+    <bpmn:userTask id="T_rev" name="Confirmar, descartar o corregir cuestionables"><bpmn:incoming>F_25</bpmn:incoming><bpmn:outgoing>F_27</bpmn:outgoing></bpmn:userTask>
+    <bpmn:exclusiveGateway id="G_join" name=""><bpmn:incoming>F_26</bpmn:incoming><bpmn:incoming>F_27</bpmn:incoming><bpmn:outgoing>F_28</bpmn:outgoing></bpmn:exclusiveGateway>
+    <bpmn:userTask id="T_fmt" name="Elegir formatos y carpeta"><bpmn:incoming>F_28</bpmn:incoming><bpmn:outgoing>F_29</bpmn:outgoing></bpmn:userTask>
+    <bpmn:serviceTask id="T_exp" name="Generar PDF, CSV y PNG y registrar exportación"><bpmn:incoming>F_29</bpmn:incoming><bpmn:outgoing>F_30</bpmn:outgoing></bpmn:serviceTask>
+    <bpmn:endEvent id="E_ok" name="Análisis exportado"><bpmn:incoming>F_30</bpmn:incoming></bpmn:endEvent>
+    <bpmn:startEvent id="S_timer" name="Cada 5 minutos"><bpmn:outgoing>F_31</bpmn:outgoing><bpmn:timerEventDefinition id="S_timer_td"><bpmn:timeCycle>R/PT5M</bpmn:timeCycle></bpmn:timerEventDefinition></bpmn:startEvent>
+    <bpmn:serviceTask id="T_purgeExp" name="Purgar trabajos expirados (&gt; 1 h)"><bpmn:incoming>F_31</bpmn:incoming><bpmn:outgoing>F_32</bpmn:outgoing></bpmn:serviceTask>
+    <bpmn:endEvent id="E_purge" name="Temporales eliminados"><bpmn:incoming>F_32</bpmn:incoming></bpmn:endEvent>
+    <bpmn:sequenceFlow id="F_1" sourceRef="S_gel" targetRef="T_sel" />
+    <bpmn:sequenceFlow id="F_2" sourceRef="T_sel" targetRef="T_val" />
+    <bpmn:sequenceFlow id="F_3" sourceRef="T_val" targetRef="G_val" />
+    <bpmn:sequenceFlow id="F_4" sourceRef="G_val" targetRef="T_copy" name="Sí" />
+    <bpmn:sequenceFlow id="F_5" sourceRef="G_val" targetRef="T_err" name="No" />
+    <bpmn:sequenceFlow id="F_6" sourceRef="T_err" targetRef="T_sel" />
+    <bpmn:sequenceFlow id="F_7" sourceRef="T_copy" targetRef="T_reg" />
+    <bpmn:sequenceFlow id="F_8" sourceRef="T_reg" targetRef="T_crear" />
+    <bpmn:sequenceFlow id="F_9" sourceRef="T_crear" targetRef="T_prop" />
+    <bpmn:sequenceFlow id="F_10" sourceRef="T_prop" targetRef="T_lanes" name="task = lanes" />
+    <bpmn:sequenceFlow id="F_11" sourceRef="T_lanes" targetRef="T_spec" />
+    <bpmn:sequenceFlow id="F_12" sourceRef="T_spec" targetRef="G_redet" />
+    <bpmn:sequenceFlow id="F_13" sourceRef="G_redet" targetRef="T_prop" name="Sí" />
+    <bpmn:sequenceFlow id="F_14" sourceRef="G_redet" targetRef="T_send" name="No" />
+    <bpmn:sequenceFlow id="F_15" sourceRef="T_send" targetRef="T_queue" name="task = full" />
+    <bpmn:sequenceFlow id="F_16" sourceRef="T_queue" targetRef="T_exec" />
+    <bpmn:sequenceFlow id="F_17" sourceRef="T_exec" targetRef="G_ok" />
+    <bpmn:sequenceFlow id="F_18" sourceRef="B_cancel" targetRef="T_cancel" />
+    <bpmn:sequenceFlow id="F_19" sourceRef="T_cancel" targetRef="T_fail" />
+    <bpmn:sequenceFlow id="F_20" sourceRef="G_ok" targetRef="T_save" name="Sí" />
+    <bpmn:sequenceFlow id="F_21" sourceRef="G_ok" targetRef="T_fail" name="No" />
+    <bpmn:sequenceFlow id="F_22" sourceRef="T_fail" targetRef="T_spec" />
+    <bpmn:sequenceFlow id="F_23" sourceRef="T_save" targetRef="T_purge1" name="Borrar copia remota" />
+    <bpmn:sequenceFlow id="F_24" sourceRef="T_purge1" targetRef="G_q" />
+    <bpmn:sequenceFlow id="F_25" sourceRef="G_q" targetRef="T_rev" name="Sí" />
+    <bpmn:sequenceFlow id="F_26" sourceRef="G_q" targetRef="G_join" name="No" />
+    <bpmn:sequenceFlow id="F_27" sourceRef="T_rev" targetRef="G_join" />
+    <bpmn:sequenceFlow id="F_28" sourceRef="G_join" targetRef="T_fmt" />
+    <bpmn:sequenceFlow id="F_29" sourceRef="T_fmt" targetRef="T_exp" />
+    <bpmn:sequenceFlow id="F_30" sourceRef="T_exp" targetRef="E_ok" />
+    <bpmn:sequenceFlow id="F_31" sourceRef="S_timer" targetRef="T_purgeExp" />
+    <bpmn:sequenceFlow id="F_32" sourceRef="T_purgeExp" targetRef="E_purge" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="Diag"><bpmndi:BPMNPlane id="Plane" bpmnElement="Collab">
+    <bpmndi:BPMNShape id="P_gelscope_di" bpmnElement="P_gelscope" isHorizontal="true"><dc:Bounds x="0" y="0" width="3220" height="800" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="L_AN_di" bpmnElement="L_AN" isHorizontal="true"><dc:Bounds x="30" y="0" width="3190" height="200" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="L_APP_di" bpmnElement="L_APP" isHorizontal="true"><dc:Bounds x="30" y="200" width="3190" height="300" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="L_API_di" bpmnElement="L_API" isHorizontal="true"><dc:Bounds x="30" y="500" width="3190" height="300" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="S_gel_di" bpmnElement="S_gel"><dc:Bounds x="82.0" y="72.0" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="45.0" y="112.0" width="110" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="T_sel_di" bpmnElement="T_sel"><dc:Bounds x="190.0" y="50.0" width="120" height="80" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="T_val_di" bpmnElement="T_val"><dc:Bounds x="340.0" y="250.0" width="120" height="80" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="G_val_di" bpmnElement="G_val" isMarkerVisible="true"><dc:Bounds x="525.0" y="265.0" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="423.0" y="235.0" width="110" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="T_err_di" bpmnElement="T_err"><dc:Bounds x="490.0" y="370.0" width="120" height="80" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="T_copy_di" bpmnElement="T_copy"><dc:Bounds x="640.0" y="250.0" width="120" height="80" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="T_reg_di" bpmnElement="T_reg"><dc:Bounds x="790.0" y="50.0" width="120" height="80" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="T_crear_di" bpmnElement="T_crear"><dc:Bounds x="940.0" y="250.0" width="120" height="80" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="T_prop_di" bpmnElement="T_prop"><dc:Bounds x="1090.0" y="250.0" width="120" height="80" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="T_lanes_di" bpmnElement="T_lanes"><dc:Bounds x="1090.0" y="550.0" width="120" height="80" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="T_spec_di" bpmnElement="T_spec"><dc:Bounds x="1240.0" y="50.0" width="120" height="80" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="G_redet_di" bpmnElement="G_redet" isMarkerVisible="true"><dc:Bounds x="1425.0" y="65.0" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="1323.0" y="35.0" width="110" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="T_send_di" bpmnElement="T_send"><dc:Bounds x="1540.0" y="250.0" width="120" height="80" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="T_queue_di" bpmnElement="T_queue"><dc:Bounds x="1540.0" y="550.0" width="120" height="80" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="T_exec_di" bpmnElement="T_exec"><dc:Bounds x="1690.0" y="550.0" width="120" height="80" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="B_cancel_di" bpmnElement="B_cancel"><dc:Bounds x="1767.0" y="612.0" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="1730.0" y="652.0" width="110" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="T_cancel_di" bpmnElement="T_cancel"><dc:Bounds x="1690.0" y="670.0" width="120" height="80" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="G_ok_di" bpmnElement="G_ok" isMarkerVisible="true"><dc:Bounds x="1875.0" y="565.0" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="1773.0" y="535.0" width="110" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="T_fail_di" bpmnElement="T_fail"><dc:Bounds x="1840.0" y="370.0" width="120" height="80" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="T_save_di" bpmnElement="T_save"><dc:Bounds x="1990.0" y="250.0" width="120" height="80" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="T_purge1_di" bpmnElement="T_purge1"><dc:Bounds x="2140.0" y="550.0" width="120" height="80" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="G_q_di" bpmnElement="G_q" isMarkerVisible="true"><dc:Bounds x="2325.0" y="265.0" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="2223.0" y="235.0" width="110" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="T_rev_di" bpmnElement="T_rev"><dc:Bounds x="2440.0" y="50.0" width="120" height="80" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="G_join_di" bpmnElement="G_join" isMarkerVisible="true"><dc:Bounds x="2625.0" y="265.0" width="50" height="50" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="T_fmt_di" bpmnElement="T_fmt"><dc:Bounds x="2740.0" y="50.0" width="120" height="80" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="T_exp_di" bpmnElement="T_exp"><dc:Bounds x="2890.0" y="250.0" width="120" height="80" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="E_ok_di" bpmnElement="E_ok"><dc:Bounds x="3082.0" y="272.0" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="3045.0" y="312.0" width="110" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="S_timer_di" bpmnElement="S_timer"><dc:Bounds x="82.0" y="692.0" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="45.0" y="732.0" width="110" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="T_purgeExp_di" bpmnElement="T_purgeExp"><dc:Bounds x="190.0" y="670.0" width="120" height="80" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="E_purge_di" bpmnElement="E_purge"><dc:Bounds x="382.0" y="692.0" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="345.0" y="732.0" width="110" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+    <bpmndi:BPMNEdge id="F_1_di" bpmnElement="F_1"><di:waypoint x="118.0" y="90.0" /><di:waypoint x="190.0" y="90.0" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_2_di" bpmnElement="F_2"><di:waypoint x="250.0" y="130.0" /><di:waypoint x="250.0" y="290" /><di:waypoint x="340.0" y="290.0" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_3_di" bpmnElement="F_3"><di:waypoint x="460.0" y="290.0" /><di:waypoint x="525.0" y="290.0" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_4_di" bpmnElement="F_4"><di:waypoint x="575.0" y="290.0" /><di:waypoint x="640.0" y="290.0" /><bpmndi:BPMNLabel><dc:Bounds x="583.0" y="272.0" width="90" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_5_di" bpmnElement="F_5"><di:waypoint x="550.0" y="315.0" /><di:waypoint x="550.0" y="370.0" /><bpmndi:BPMNLabel><dc:Bounds x="556.0" y="323.0" width="90" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_6_di" bpmnElement="F_6"><di:waypoint x="490.0" y="410.0" /><di:waypoint x="250.0" y="410.0" /><di:waypoint x="250.0" y="130.0" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_7_di" bpmnElement="F_7"><di:waypoint x="700.0" y="250.0" /><di:waypoint x="700.0" y="90" /><di:waypoint x="790.0" y="90.0" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_8_di" bpmnElement="F_8"><di:waypoint x="850.0" y="130.0" /><di:waypoint x="850.0" y="290" /><di:waypoint x="940.0" y="290.0" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_9_di" bpmnElement="F_9"><di:waypoint x="1060.0" y="290.0" /><di:waypoint x="1090.0" y="290.0" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_10_di" bpmnElement="F_10"><di:waypoint x="1150.0" y="330.0" /><di:waypoint x="1150.0" y="550.0" /><bpmndi:BPMNLabel><dc:Bounds x="1156.0" y="432.0" width="90" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_11_di" bpmnElement="F_11"><di:waypoint x="1210.0" y="590.0" /><di:waypoint x="1280.0" y="590.0" /><di:waypoint x="1280.0" y="130.0" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_12_di" bpmnElement="F_12"><di:waypoint x="1360.0" y="90.0" /><di:waypoint x="1425.0" y="90.0" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_13_di" bpmnElement="F_13"><di:waypoint x="1450.0" y="65.0" /><di:waypoint x="1450.0" y="20" /><di:waypoint x="1150.0" y="20" /><di:waypoint x="1150.0" y="250.0" /><bpmndi:BPMNLabel><dc:Bounds x="1456.0" y="41.0" width="90" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_14_di" bpmnElement="F_14"><di:waypoint x="1450.0" y="115.0" /><di:waypoint x="1450.0" y="290" /><di:waypoint x="1540.0" y="290.0" /><bpmndi:BPMNLabel><dc:Bounds x="1456.0" y="123.0" width="90" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_15_di" bpmnElement="F_15"><di:waypoint x="1600.0" y="330.0" /><di:waypoint x="1600.0" y="550.0" /><bpmndi:BPMNLabel><dc:Bounds x="1606.0" y="432.0" width="90" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_16_di" bpmnElement="F_16"><di:waypoint x="1660.0" y="590.0" /><di:waypoint x="1690.0" y="590.0" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_17_di" bpmnElement="F_17"><di:waypoint x="1810.0" y="590.0" /><di:waypoint x="1875.0" y="590.0" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_18_di" bpmnElement="F_18"><di:waypoint x="1785.0" y="648.0" /><di:waypoint x="1785.0" y="670.0" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_19_di" bpmnElement="F_19"><di:waypoint x="1810.0" y="710.0" /><di:waypoint x="1855.0" y="710.0" /><di:waypoint x="1855.0" y="450.0" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_20_di" bpmnElement="F_20"><di:waypoint x="1925.0" y="590.0" /><di:waypoint x="2050" y="590.0" /><di:waypoint x="2050.0" y="330.0" /><bpmndi:BPMNLabel><dc:Bounds x="1933.0" y="572.0" width="90" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_21_di" bpmnElement="F_21"><di:waypoint x="1900.0" y="565.0" /><di:waypoint x="1900.0" y="450.0" /><bpmndi:BPMNLabel><dc:Bounds x="1906.0" y="541.0" width="90" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_22_di" bpmnElement="F_22"><di:waypoint x="1840.0" y="410.0" /><di:waypoint x="1300.0" y="410.0" /><di:waypoint x="1300.0" y="130.0" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_23_di" bpmnElement="F_23"><di:waypoint x="2110.0" y="290.0" /><di:waypoint x="2200" y="290.0" /><di:waypoint x="2200.0" y="550.0" /><bpmndi:BPMNLabel><dc:Bounds x="2161.0" y="282.0" width="90" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_24_di" bpmnElement="F_24"><di:waypoint x="2260.0" y="590.0" /><di:waypoint x="2350" y="590.0" /><di:waypoint x="2350.0" y="315.0" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_25_di" bpmnElement="F_25"><di:waypoint x="2350.0" y="265.0" /><di:waypoint x="2350.0" y="90" /><di:waypoint x="2440.0" y="90.0" /><bpmndi:BPMNLabel><dc:Bounds x="2356.0" y="241.0" width="90" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_26_di" bpmnElement="F_26"><di:waypoint x="2375.0" y="290.0" /><di:waypoint x="2625.0" y="290.0" /><bpmndi:BPMNLabel><dc:Bounds x="2383.0" y="272.0" width="90" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_27_di" bpmnElement="F_27"><di:waypoint x="2500.0" y="130.0" /><di:waypoint x="2500.0" y="290" /><di:waypoint x="2625.0" y="290.0" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_28_di" bpmnElement="F_28"><di:waypoint x="2650.0" y="265.0" /><di:waypoint x="2650.0" y="90" /><di:waypoint x="2740.0" y="90.0" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_29_di" bpmnElement="F_29"><di:waypoint x="2800.0" y="130.0" /><di:waypoint x="2800.0" y="290" /><di:waypoint x="2890.0" y="290.0" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_30_di" bpmnElement="F_30"><di:waypoint x="3010.0" y="290.0" /><di:waypoint x="3082.0" y="290.0" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_31_di" bpmnElement="F_31"><di:waypoint x="118.0" y="710.0" /><di:waypoint x="190.0" y="710.0" /></bpmndi:BPMNEdge>
+    <bpmndi:BPMNEdge id="F_32_di" bpmnElement="F_32"><di:waypoint x="310.0" y="710.0" /><di:waypoint x="382.0" y="710.0" /></bpmndi:BPMNEdge>
+  </bpmndi:BPMNPlane></bpmndi:BPMNDiagram>
+</bpmn:definitions>

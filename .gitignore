@@ -1,0 +1,23 @@
+node_modules/
+dist/
+out/
+.venv/
+__pycache__/
+*.pyc
+.ruff_cache/
+.pytest_cache/
+*.db
+tmp/
+logs/
+*.pt
+*.pth
+.idea/
+test-results/
+out/
+release/
+
+# Configuración local de Docker
+deploy/.env
+
+# Fotos del laboratorio usadas en pruebas locales (no se versionan)
+fotos-prueba/

@@ -1,0 +1,36 @@
+@startuml c4_2_contenedores
+!include <C4/C4_Container>
+LAYOUT_TOP_DOWN()
+title Gelscope - Diagrama C4 Nivel 2: Contenedores
+
+Person(analista, "Analista de laboratorio", "Importa, revisa y exporta análisis.")
+Person(admin, "Administrador técnico", "Configura la app, respalda el historial y administra el servicio de análisis.")
+System_Ext(camara, "Software de captura de la cámara", "Guarda imágenes del gel en una carpeta local.")
+
+System_Boundary(gs, "Gelscope") {
+  Container(app, "Aplicación de escritorio", "Electron (Node.js + HTML/CSS/JS)", "Importa y valida imágenes, especificación de carriles, progreso, revisión de resultados, historial, exportación, configuración y respaldo.")
+  ContainerDb(db, "Base de datos local", "SQLite", "Análisis, especificaciones, resultados, decisiones de revisión, exportaciones, auditoría y configuración.")
+  ContainerDb(fs, "Archivos locales", "Sistema de archivos", "Copias administradas de imágenes, exportaciones (PDF, CSV, PNG), respaldos y logs de la aplicación.")
+  Container(api, "API de análisis", "Python + FastAPI", "5 endpoints REST. Encola trabajos, ejecuta el modelo de segmentación de a un trabajo y purga los temporales.")
+  ContainerDb(jobsdb, "Registro de trabajos", "SQLite", "Cola persistente: jobId, estado, etapa, progreso y expiración. Solo metadatos, sin imágenes.")
+  ContainerDb(tmp, "Almacenamiento temporal", "Sistema de archivos", "Imagen y artefactos de cada trabajo. Se eliminan al terminar, cancelar o expirar (máx. 1 h).")
+  ContainerDb(logs, "Logs de la API", "Archivos de texto", "Errores técnicos con fecha, módulo y jobId, sin incluir la imagen (RNF-MAN-02).")
+  Container(cli, "Herramienta de administración", "CLI en Python", "Muestra el estado de la cola y de los trabajos, revisa los logs y fuerza la purga de temporales.")
+}
+
+Rel(analista, app, "Usa")
+Rel(admin, app, "Configura, respalda y restaura")
+Rel(admin, cli, "Usa", "SSH")
+Rel(app, camara, "Selecciona una imagen guardada", "TIFF / PNG / JPEG")
+Rel(app, db, "Lee y escribe (transaccional)", "SQL")
+Rel(app, fs, "Lee y escribe archivos")
+Rel(app, api, "Envía trabajo, consulta estado, obtiene resultado, cancela", "HTTPS, multipart/form-data y JSON")
+Rel(api, jobsdb, "Encola y actualiza estado", "SQL")
+Rel(api, tmp, "Guarda, lee y purga archivos del trabajo")
+Rel(api, logs, "Escribe errores")
+Rel(cli, jobsdb, "Consulta trabajos", "SQL")
+Rel(cli, logs, "Lee")
+Rel(cli, tmp, "Purga temporales vencidos")
+
+SHOW_LEGEND()
+@enduml
