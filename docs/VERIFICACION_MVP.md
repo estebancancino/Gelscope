@@ -75,7 +75,7 @@ Tres repeticiones.
 | RF-18 Guardar localmente | ✅ | `store.test.ts` (transaccional, idempotente); E2E (reinicio). |
 | RF-19 Consultar historial | ✅ | `store.test.ts` (filtros, paginación); E2E (búsqueda, estado vacío, limpiar filtros). |
 | RF-20 Reabrir análisis | ✅ | E2E (reabre sin duplicar); `store.test.ts`. |
-| RF-21 PDF | ✅ | `export.test.ts` (identificación, imagen, resumen, resultados, revisiones, notas, versión del modelo, automático vs humano). Plantilla propia (DP-04 abierto). |
+| RF-21 PDF | ✅ | `export.test.ts` (identificación, imagen, resumen, resultados, revisiones, notas, versión del modelo, automático vs humano, sin páginas en blanco, bloque de firma). Plantilla propia D-87 (DP-05 abierto). |
 | RF-22 CSV | 🟡 | `export.test.ts` (UTF-8, encabezados, una fila por banda). Separador coma y punto decimal (D-37): **en Excel con configuración regional es-CL se abre en una sola columna** (auditoría M11); hay que importarlo como CSV o cambiar el separador. Pendiente de decisión con el laboratorio. |
 | RF-23 PNG anotado | 🟡 | `export.test.ts` (prueba débil: dos buffers difieren y hay más de 20 niveles de gris); revisión visual no reproducible. Máximo 3.000 px de lado y leyenda debajo. Con rotación ≠ 0 las cajas de bandas están en la imagen original (D-74, `test_rotation.py`); la caja del carril es aproximada en los extremos. Sin prueba de la imagen anotada con rotación. |
 | RF-24 Destino y estado | ✅ | E2E (carpeta, archivos creados y estado «Exportado»); `export.test.ts`. |
