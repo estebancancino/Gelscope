@@ -95,9 +95,9 @@ Aquí se indica al motor qué buscar. Al entrar por primera vez, Gelscope propon
 | **Redetectar carriles** | Pide una nueva propuesta al motor. Puede indicar cuántos carriles espera (opcional). Se aplica sobre lo que ya ajustó; **Volver a la propuesta anterior** deshace. |
 | Tipo de cada carril | Marcador de peso, Control, Muestra, Vacío o Excluido. **Lo define el analista**: el sistema propone el carril 1 como marcador, pero la escalera puede estar en otro carril (en las fotos de prueba estaba en el 8.º o el 9.º). Antes de **Analizar**, marque como «Marcador de peso» el carril que tiene la escalera; si no, no habrá pesos moleculares y aparecerá «No hay un marcador de peso válido». |
 | Rotación | De -45° a 45°. El motor endereza el recorte para detectar y devuelve las cajas sobre la foto original. Las cajas de las **bandas** son exactas (envolvente); la de cada **carril** es la franja donde la tira inclinada cruza la fila central, y en los extremos puede desviarse unos píxeles. La vista previa no se gira. |
-| Umbral de bandas | Cuánto debe destacar una banda para detectarse (más alto = menos bandas). |
-| Umbral de cuestionables | Bajo este valor de confianza, una detección queda como «dudosa». |
 | Marcador de peso | Nombre, unidad (bp o kDa) y **pesos conocidos de mayor a menor**. Separe con espacio, «;» o «, »; la coma pegada a dígitos es decimal («97,4 66,2 45»). Bajo el campo se muestra cómo se leyeron. «Analizar sin marcador» omite los pesos. |
+
+Los umbrales (de bandas y de cuestionables) ya no se editan aquí: se definen en **Configuración** y cada análisis nuevo los copia a su especificación.
 
 Los cambios se guardan solos. Cuando todo esté listo pulse **Analizar**.
 
@@ -185,7 +185,7 @@ Haga respaldos periódicos: el historial vive solo en su computador.
 | «La imagen supera el tamaño máximo» | El límite es 50 MiB. |
 | Se cortó el análisis | Pulse **Reintentar** (no duplica). Si el servidor se reinició, el trabajo falló: vuelva a analizar. |
 | Las bandas no tienen peso | Falta un carril **Marcador de peso** con bandas válidas, o no se indicó marcador. |
-| Faltan bandas / sobran bandas | Ajuste el **umbral de bandas**, marque zonas de ruido o corrija los separadores. |
+| Faltan bandas / sobran bandas | Ajuste el **umbral de bandas** en Configuración, marque zonas de ruido o corrija los separadores. |
 | No puedo exportar | El resultado está obsoleto (cambió la especificación): vuelva a analizar. |
 | Error al guardar | Revise espacio en disco; el guardado es transaccional (no quedan datos a medias). |
 

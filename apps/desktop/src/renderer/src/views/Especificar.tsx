@@ -334,16 +334,6 @@ export function Especificar() {
         </div>
 
         <div className="card">
-          <h2>Umbrales</h2>
-          <Field label={`Umbral de bandas: ${spec.bandThreshold.toFixed(2)}`}>
-            <input type="range" min={0} max={1} step={0.01} value={spec.bandThreshold} onChange={(e) => update({ ...spec, bandThreshold: Number(e.target.value) })} aria-label="Umbral de bandas" />
-          </Field>
-          <Field label={`Umbral de cuestionables: ${spec.questionableThreshold.toFixed(2)}`}>
-            <input type="range" min={0} max={1} step={0.01} value={spec.questionableThreshold} onChange={(e) => update({ ...spec, questionableThreshold: Number(e.target.value) })} aria-label="Umbral de cuestionables" />
-          </Field>
-        </div>
-
-        <div className="card">
           <h2>Marcador de peso</h2>
           <Field label="Nombre">
             <input value={marker.name} onChange={(e) => setMarker({ name: e.target.value })} />
