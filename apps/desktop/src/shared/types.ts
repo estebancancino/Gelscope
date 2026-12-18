@@ -36,6 +36,31 @@ export interface Marker {
   unit: WeightUnit;
   /** Pesos conocidos del marcador, de mayor a menor. */
   weights: number[];
+  /** Fabricante (D-88), p. ej. `NEB`. */
+  manufacturer?: string;
+  /** Número de catálogo (D-88), p. ej. `N3231`. */
+  catalog?: string;
+  /** ng de cada banda, ya escalados a la cantidad cargada; mismo orden que `weights` (D-88). */
+  bandMassesNg?: number[];
+}
+
+/**
+ * Origen de la muestra (D-88). Equivale a `sampleOrigin` de la concordancia de Importar:
+ * `pcr` = PCR · `adn` = extracción de ADN genómico · `proteina` = extracción de proteínas.
+ */
+export type SampleType = 'pcr' | 'adn' | 'proteina';
+
+/** Tipo de análisis (D-88, concordancia de Importar): fija la unidad, bp para ADN y kDa para proteína. */
+export type AnalysisType = 'dna' | 'protein';
+
+/** Banda que busca el analista (D-88). */
+export interface TargetBand {
+  value: number;
+  unit: WeightUnit;
+  /** Tolerancia en porcentaje; por defecto 10. */
+  tolerancePct?: number;
+  /** Valor distinto para algunos carriles. */
+  perLane?: { index: number; value: number }[];
 }
 
 export interface Spec {
@@ -48,6 +73,11 @@ export interface Spec {
   bandThreshold: number;
   questionableThreshold: number;
   marker?: Marker;
+  /** D-88 (opcionales): tipo de análisis, origen de la muestra, banda buscada y carriles blanco (control negativo). */
+  analysisType?: AnalysisType;
+  sampleType?: SampleType;
+  target?: TargetBand;
+  blankLanes?: number[];
 }
 
 export interface ImageInfo {
@@ -69,6 +99,15 @@ export interface Band {
   molecularWeight: MolecularWeight | null;
   questionable: boolean;
   reasons: string[];
+  /** ADN estimado (D-88): lo calcula el motor con la intensidad y el marcador; null si no se pudo. */
+  dna?: DnaEstimate | null;
+}
+
+/** Estimación de ADN de una banda, en ng, con su rango probable. */
+export interface DnaEstimate {
+  ng: number;
+  low: number;
+  high: number;
 }
 
 export interface Lane {
@@ -329,7 +368,14 @@ export interface ExportRequest {
   csvBom?: boolean;
   /** Dialecto del CSV (D-86); por defecto `standard`. */
   csvDialect?: CsvDialect;
+  /** Foto base sin anotaciones (D-88); por defecto `none`. */
+  basePhoto?: BasePhoto;
+  /** ADN informado en el PDF (D-88): de la banda buscada o total del carril. */
+  dnaMode?: DnaMode;
 }
+
+export type BasePhoto = 'none' | 'color' | 'grayscale';
+export type DnaMode = 'target' | 'total';
 
 /** `excel-es`: `;` como separador y coma decimal (Excel en español). */
 export type CsvDialect = 'standard' | 'excel-es';
