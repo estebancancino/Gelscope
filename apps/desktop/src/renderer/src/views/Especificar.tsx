@@ -345,7 +345,7 @@ export function Especificar() {
       <aside className="spec-side" aria-label="Controles de la especificación">
         <div className="card">
           <h2>Carriles</h2>
-          <div className="row wrap">
+          <div className="row wrap top">
             <Field label="Número de carriles">
               <input type="number" min={1} max={40} value={lanes.length} onChange={(e) => setLaneCount(Number(e.target.value))} />
             </Field>
@@ -367,12 +367,12 @@ export function Especificar() {
               </>
             )}
           </div>
-          <table className="table compact" aria-label="Tipo de cada carril">
+          <table className="table compact lane-table" aria-label="Tipo de cada carril">
             <thead>
               <tr>
                 <th>Carril</th>
                 <th>Tipo</th>
-                <th title="Control negativo: no debería tener bandas (D-88)">Blanco</th>
+                <th className="center" title="Control negativo: no debería tener bandas (D-88)">Blanco</th>
                 {spec.target && <th>Buscada ({targetUnit})</th>}
               </tr>
             </thead>
@@ -389,7 +389,7 @@ export function Especificar() {
                       ))}
                     </select>
                   </td>
-                  <td>
+                  <td className="center">
                     <input
                       type="checkbox"
                       aria-label={`Carril ${l.index} es blanco`}
@@ -448,7 +448,7 @@ export function Especificar() {
               </select>
             </Field>
           </div>
-          <div className="row wrap">
+          <div className="row wrap top">
             <Field label={`${targetLabel(analysisType)} (${targetUnit})`} hint="Opcional. Se puede cambiar por carril en la tabla de carriles.">
               <input aria-label="Valor buscado" inputMode="decimal" value={targetText} placeholder="opcional" onChange={(e) => setTarget(e.target.value, toleranceText)} />
             </Field>

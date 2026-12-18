@@ -199,7 +199,7 @@ export function Importar() {
                 ))}
               </select>
             </Field>
-            <div className="row wrap">
+            <div className="row wrap top">
               <Field label={`${targetLabel(analysisType || undefined)} (${unit})`} hint="La banda que se espera encontrar en las muestras">
                 <input value={targetText} onChange={(e) => setTargetText(e.target.value)} name="target" inputMode="decimal" placeholder="opcional" />
               </Field>
