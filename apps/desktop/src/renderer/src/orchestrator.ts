@@ -13,6 +13,7 @@ import type {
   ReviewAction,
   Spec,
 } from '../../shared/types';
+import { applyLabData, type LabData } from './labData';
 
 export interface OrchestratorOptions {
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
@@ -66,10 +67,17 @@ export function createOrchestrator(api: GelscopeApi, opts: OrchestratorOptions =
   /** Cancelaciones en curso o ya hechas, por jobId: cancelar dos veces no debe pisar el estado (B-3). */
   const cancellations = new Map<string, Promise<void>>();
 
-  /** startAnalysis (RF-01 a RF-04): valida, importa y crea el análisis. */
-  async function startAnalysis(source: string | ImageInfo, meta: AnalysisMeta) {
+  /**
+   * startAnalysis (RF-01 a RF-04): valida, importa y crea el análisis. Con `lab` guarda además los datos del
+   * laboratorio en la especificación (D-88), sin cambiar la firma de `createAnalysis`.
+   */
+  async function startAnalysis(source: string | ImageInfo, meta: AnalysisMeta, lab?: LabData) {
     const image = typeof source === 'string' ? await api.importImage(source) : source;
     const analysis = await api.createAnalysis(image, meta);
+    if (lab && Object.values(lab).some((v) => v !== undefined)) {
+      const { spec } = await api.getAnalysis(analysis.id);
+      await api.saveSpec(analysis.id, applyLabData(spec, lab), meta.analyst);
+    }
     return { analysis, image };
   }
 

@@ -21,6 +21,7 @@ import type {
   AnalysisResult,
   AnalysisStatus,
   AnalysisSummary,
+  AnalysisType,
   AuditEntry,
   BackupReport,
   BandDetail,
@@ -39,13 +40,35 @@ import type {
   ReviewDecision,
   ReviewDecisionRecord,
   ReviewStatus,
+  SampleType,
   Spec,
+  TargetBand,
   Task,
 } from '../../shared/types';
 import { backupHistory, restoreHistory } from './backup';
 import { importImage, toAbsolute, toRelative, validateImage } from './images';
 
 const LANE_TYPES: LaneType[] = ['marker', 'control', 'sample', 'empty', 'excluded'];
+const ANALYSIS_TYPES: AnalysisType[] = ['dna', 'protein'];
+const SAMPLE_TYPES: SampleType[] = ['pcr', 'adn', 'proteina'];
+
+/** Contenido de `marcador_escala_json`: escala del marcador y, desde D-88, fabricante, catálogo y masas por banda. */
+interface MarkerScale {
+  unit: Marker['unit'];
+  weights: number[];
+  manufacturer?: string;
+  catalog?: string;
+  bandMassesNg?: number[];
+}
+
+/** Serializa el marcador para `marcador_escala_json` sin guardar claves vacías (los análisis antiguos no cambian). */
+function markerScale(m: Marker): string {
+  const scale: MarkerScale = { unit: m.unit, weights: m.weights };
+  if (m.manufacturer) scale.manufacturer = m.manufacturer;
+  if (m.catalog) scale.catalog = m.catalog;
+  if (m.bandMassesNg?.length) scale.bandMassesNg = m.bandMassesNg;
+  return JSON.stringify(scale);
+}
 
 /** Marcador de ejemplo: NO ES un valor real del laboratorio (D-05). */
 export const EXAMPLE_MARKER: Marker = {
@@ -261,7 +284,7 @@ export class LocalStore {
           defaults.bandThreshold,
           defaults.questionableThreshold,
           defaults.marker.name,
-          JSON.stringify({ unit: defaults.marker.unit, weights: defaults.marker.weights }),
+          markerScale(defaults.marker),
           createdAt,
         );
       this.audit(id, analyst, 'create_analysis', 'analisis', id, null, sampleCode);
@@ -366,7 +389,7 @@ export class LocalStore {
     const lanes = this.db
       .prepare('SELECT indice, tipo FROM especificacion_carril WHERE especificacion_id = ? ORDER BY indice')
       .all(r.id) as Row[];
-    const scale = parse<{ unit: Marker['unit']; weights: number[] }>(r.marcador_escala_json);
+    const scale = parse<MarkerScale>(r.marcador_escala_json);
     const spec: Spec = {
       rotationDeg: r.rotacion_grados as number,
       bandThreshold: r.umbral_bandas as number,
@@ -386,7 +409,19 @@ export class LocalStore {
     const noise = parse<{ x: number; y: number; ancho: number; alto: number }>(r.zona_ruido_json);
     if (noise) spec.noiseZone = { x: noise.x, y: noise.y, width: noise.ancho, height: noise.alto };
     if (lanes.length) spec.lanes = lanes.map((l) => ({ index: l.indice as number, type: l.tipo as LaneType }));
-    if (r.marcador_nombre && scale) spec.marker = { name: r.marcador_nombre as string, unit: scale.unit, weights: scale.weights };
+    if (r.marcador_nombre && scale) {
+      spec.marker = { name: r.marcador_nombre as string, unit: scale.unit, weights: scale.weights };
+      if (scale.manufacturer) spec.marker.manufacturer = scale.manufacturer;
+      if (scale.catalog) spec.marker.catalog = scale.catalog;
+      if (scale.bandMassesNg) spec.marker.bandMassesNg = scale.bandMassesNg;
+    }
+    // D-88 (columnas de la migración 002): todo opcional.
+    if (r.tipo_analisis) spec.analysisType = r.tipo_analisis as AnalysisType;
+    if (r.tipo_muestra) spec.sampleType = r.tipo_muestra as SampleType;
+    const target = parse<TargetBand>(r.banda_buscada_json);
+    if (target) spec.target = target;
+    const blanks = parse<number[]>(r.carriles_blanco_json);
+    if (blanks?.length) spec.blankLanes = blanks;
     return spec;
   }
 
@@ -408,6 +443,37 @@ export class LocalStore {
     }
     if (spec.marker && (spec.marker.weights.length < 2 || spec.marker.weights.some((w) => !(w > 0)))) {
       throw new ValidationError('El marcador necesita al menos dos pesos mayores que cero.');
+    }
+    if (spec.marker?.bandMassesNg && spec.marker.bandMassesNg.length !== spec.marker.weights.length) {
+      throw new ValidationError('Las masas por banda del marcador deben ser tantas como sus pesos.');
+    }
+    // D-88: datos del laboratorio (opcionales).
+    if (spec.analysisType !== undefined && !ANALYSIS_TYPES.includes(spec.analysisType)) {
+      throw new ValidationError('El tipo de análisis no es válido.');
+    }
+    if (spec.sampleType !== undefined && !SAMPLE_TYPES.includes(spec.sampleType)) {
+      throw new ValidationError('El tipo de muestra no es válido.');
+    }
+    const protein = spec.analysisType === 'protein' || spec.sampleType === 'proteina';
+    if (protein && spec.marker && spec.marker.unit !== 'kDa') {
+      throw new ValidationError('En un análisis de proteínas el marcador debe estar en kDa.');
+    }
+    if (spec.target) {
+      const t = spec.target;
+      if (!(t.value > 0)) throw new ValidationError('La banda buscada debe ser mayor que cero.');
+      if (!(['bp', 'kDa'] as string[]).includes(t.unit)) throw new ValidationError('La unidad de la banda buscada no es válida.');
+      if (protein && t.unit !== 'kDa') throw new ValidationError('En un análisis de proteínas la banda buscada va en kDa.');
+      if (t.tolerancePct !== undefined && !(t.tolerancePct > 0 && t.tolerancePct <= 100)) {
+        throw new ValidationError('La tolerancia de la banda buscada debe estar entre 0 y 100 %.');
+      }
+      for (const p of t.perLane ?? []) {
+        if (!Number.isInteger(p.index) || p.index < 1 || !(p.value > 0)) {
+          throw new ValidationError('El valor buscado por carril no es válido.');
+        }
+      }
+    }
+    for (const i of spec.blankLanes ?? []) {
+      if (!Number.isInteger(i) || i < 1) throw new ValidationError('Los carriles blanco no son válidos.');
     }
   }
 
@@ -440,6 +506,11 @@ export class LocalStore {
       bandThreshold: spec.bandThreshold,
       questionableThreshold: spec.questionableThreshold,
       marker: spec.marker ?? null,
+      // D-88
+      analysisType: spec.analysisType ?? null,
+      sampleType: spec.sampleType ?? null,
+      target: spec.target ?? null,
+      blankLanes: spec.blankLanes?.length ? [...spec.blankLanes].sort((a, b) => a - b) : null,
     });
   }
 
@@ -460,6 +531,7 @@ export class LocalStore {
           `UPDATE especificacion SET recorte_x = ?, recorte_y = ?, recorte_ancho = ?, recorte_alto = ?,
              rotacion_grados = ?, numero_carriles = ?, separadores_x_json = ?, zona_ruido_json = ?,
              umbral_bandas = ?, umbral_cuestionable = ?, marcador_nombre = ?, marcador_escala_json = ?,
+             tipo_analisis = ?, tipo_muestra = ?, banda_buscada_json = ?, carriles_blanco_json = ?,
              actualizada_en = ? WHERE analisis_id = ?`,
         )
         .run(
@@ -476,7 +548,11 @@ export class LocalStore {
           spec.bandThreshold,
           spec.questionableThreshold,
           spec.marker?.name ?? null,
-          spec.marker ? JSON.stringify({ unit: spec.marker.unit, weights: spec.marker.weights }) : null,
+          spec.marker ? markerScale(spec.marker) : null,
+          spec.analysisType ?? null,
+          spec.sampleType ?? null,
+          json(spec.target),
+          spec.blankLanes?.length ? JSON.stringify([...spec.blankLanes].sort((a, b) => a - b)) : null,
           this.iso(),
           analysisId,
         );

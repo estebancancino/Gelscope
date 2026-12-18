@@ -20,6 +20,20 @@ import {
   insecureRemote,
 } from '../src/renderer/src/geometry';
 import { laneLabel, userMessage } from '../src/renderer/src/labels';
+import {
+  applyLabData,
+  effectiveAnalysisType,
+  labProblems,
+  markerFromPreset,
+  presetsFor,
+  pruneLabLanes,
+  sampleTypesFor,
+  setLaneTarget,
+  targetForLane,
+  toggleBlank,
+  unitFor,
+} from '../src/renderer/src/labData';
+import { MARKER_PRESETS } from '../src/shared/markers';
 import { AbortedError, createOrchestrator, reviewProgress } from '../src/renderer/src/orchestrator';
 import { makeResult, SPEC } from './helpers';
 
@@ -71,6 +85,30 @@ describe('orquestador M5', () => {
     const r = await createOrchestrator(api, quick).startAnalysis('C:/gel.png', { sampleCode: 'M', analyst: 'Ana' });
     expect(calls).toEqual(['importImage', 'createAnalysis']);
     expect(r.analysis.id).toBe('a1');
+  });
+
+  it('startAnalysis con datos del laboratorio los guarda en la especificación (D-88)', async () => {
+    const saved: unknown[] = [];
+    const { api, calls } = fakeApi({ saveSpec: async (_id, spec) => (saved.push(spec), { stale: false }) });
+    await createOrchestrator(api, quick).startAnalysis(
+      'C:/gel.png',
+      { sampleCode: 'M', analyst: 'Ana' },
+      { analysisType: 'dna', sampleType: 'pcr', presetId: 'neb_100bp', target: { value: 750, unit: 'bp', tolerancePct: 10 } },
+    );
+    expect(calls).toEqual(['importImage', 'createAnalysis', 'getAnalysis']);
+    expect(saved).toHaveLength(1);
+    expect(saved[0]).toMatchObject({
+      analysisType: 'dna',
+      sampleType: 'pcr',
+      marker: { name: '100 bp DNA Ladder', manufacturer: 'NEB', catalog: 'N3231', unit: 'bp' },
+      target: { value: 750, unit: 'bp', tolerancePct: 10 },
+    });
+  });
+
+  it('startAnalysis sin datos del laboratorio no guarda nada extra', async () => {
+    const { api, calls } = fakeApi();
+    await createOrchestrator(api, quick).startAnalysis('C:/gel.png', { sampleCode: 'M', analyst: 'Ana' }, {});
+    expect(calls).toEqual(['importImage', 'createAnalysis']);
   });
 
   it('runFullAnalysis: envía, consulta, guarda y solo entonces borra la copia remota (RF-27)', async () => {
@@ -434,5 +472,55 @@ describe('etiquetas de carril en Resultados', () => {
     expect(laneLabel(lane(400), 20)).toBe('7 · Muestra');
     expect(laneLabel(lane(90), 29)).toBe('7'); // 13 carriles en 2000 px: no se pisan
     expect(laneLabel(lane(90, 'pendiente'), 29)).toBe('7 ?');
+  });
+});
+
+describe('datos del laboratorio (D-88)', () => {
+  it('el tipo de análisis fija la unidad y los orígenes posibles', () => {
+    expect(unitFor('dna')).toBe('bp');
+    expect(unitFor('protein')).toBe('kDa');
+    expect(sampleTypesFor('dna')).toEqual(['pcr', 'adn']);
+    expect(sampleTypesFor('protein')).toEqual(['proteina']);
+    expect(effectiveAnalysisType({ sampleType: 'proteina' })).toBe('protein');
+    expect(effectiveAnalysisType({})).toBeUndefined();
+    expect(presetsFor('protein')).toEqual([]);
+    expect(presetsFor('dna').map((p) => p.id)).toEqual(['neb_1kb', 'neb_100bp', 'neb_50bp']);
+  });
+
+  it('un marcador sin pesos (ficha pendiente) no se puede usar', () => {
+    const pending = MARKER_PRESETS.find((p) => !p.weights);
+    if (pending) expect(() => markerFromPreset(pending)).toThrow();
+    const ok = markerFromPreset(MARKER_PRESETS[0]);
+    expect(ok).toMatchObject({ manufacturer: 'NEB', catalog: 'N3232', unit: 'bp' });
+    expect(ok.weights).not.toBe(MARKER_PRESETS[0].weights); // copia, no la constante
+  });
+
+  it('proteína quita el marcador predeterminado en bp y lleva la banda buscada a kDa', () => {
+    const next = applyLabData(SPEC, { sampleType: 'proteina', target: { value: 66.2, unit: 'bp' } });
+    expect(next.analysisType).toBe('protein');
+    expect(next.marker).toBeUndefined();
+    expect(next.target).toEqual({ value: 66.2, unit: 'kDa' });
+    expect(labProblems(next)).toEqual([]);
+    expect(labProblems({ ...next, marker: SPEC.marker })).toHaveLength(1);
+  });
+
+  it('banda buscada por carril y carriles blanco', () => {
+    const t = { value: 750, unit: 'bp' as const };
+    const per = setLaneTarget(t, 3, 800);
+    expect(targetForLane(per, 3)).toBe(800);
+    expect(targetForLane(per, 2)).toBe(750);
+    expect(setLaneTarget(per, 3, null)).toEqual(t); // volver al general
+    expect(setLaneTarget(t, 2, 750)).toEqual(t); // igual al general: no se guarda aparte
+    const s1 = toggleBlank(SPEC, 4, true);
+    expect(toggleBlank(s1, 2, true).blankLanes).toEqual([2, 4]);
+    expect(toggleBlank(s1, 4, false).blankLanes).toBeUndefined();
+  });
+
+  it('al quitar carriles se olvidan sus blancos y valores buscados', () => {
+    const spec = { ...SPEC, blankLanes: [2, 5], target: { value: 750, unit: 'bp' as const, perLane: [{ index: 5, value: 800 }] } };
+    const next = pruneLabLanes(spec, 3);
+    expect(next.blankLanes).toEqual([2]);
+    expect(next.target).toEqual({ value: 750, unit: 'bp' });
+    expect(pruneLabLanes(spec, 6)).toBe(spec); // sin cambios, misma referencia
   });
 });

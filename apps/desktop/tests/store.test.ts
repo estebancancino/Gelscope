@@ -22,20 +22,20 @@ describe('base de datos y migración', () => {
   it('la primera migración es docs/gelscope_schema.sql tal cual', () => {
     const docs = readFileSync(join(__dirname, '../../../docs/gelscope_schema.sql'), 'utf8');
     expect(MIGRATIONS[0].sql).toBe(docs);
-    expect(SCHEMA_VERSION).toBe(1);
+    expect(SCHEMA_VERSION).toBe(2); // 002: datos del laboratorio (D-89)
   });
 
   it('activa foreign_keys en cada conexión y crea las carpetas de datos', () => {
     const dir = tmpDir();
     const store = openStore(dir);
     expect(store.db.pragma('foreign_keys', { simple: true })).toBe(1);
-    expect(store.db.pragma('user_version', { simple: true })).toBe(1);
+    expect(store.db.pragma('user_version', { simple: true })).toBe(2);
     for (const sub of ['imagenes', 'exportaciones', 'respaldos', 'logs']) expect(existsSync(join(dir, sub))).toBe(true);
     expect(existsSync(join(dir, 'gelscope.db'))).toBe(true);
     store.close();
     const again = openDatabase(join(dir, 'gelscope.db')); // reabrir no repite la migración
     expect(again.pragma('foreign_keys', { simple: true })).toBe(1);
-    expect(again.pragma('user_version', { simple: true })).toBe(1);
+    expect(again.pragma('user_version', { simple: true })).toBe(2);
     again.close();
   });
 
@@ -133,6 +133,100 @@ describe('saveSpec y resultados obsoletos (RF-10, RF-17)', () => {
     const s = openStore();
     const { analysis } = await newAnalysis(s);
     expect(s.saveSpec(analysis.id, { ...SPEC, rotationDeg: 2 })).toEqual({ stale: false });
+  });
+});
+
+describe('datos del laboratorio en la especificación (D-88, D-89)', () => {
+  const LAB = {
+    ...SPEC,
+    rotationDeg: 0,
+    marker: { name: '100 bp DNA Ladder', unit: 'bp' as const, weights: [1517, 1200, 1000], manufacturer: 'NEB', catalog: 'N3231', bandMassesNg: [45, 35, 95] },
+    lanes: [{ index: 1, type: 'marker' as const }, { index: 2, type: 'sample' as const }, { index: 3, type: 'sample' as const }],
+    analysisType: 'dna' as const,
+    sampleType: 'pcr' as const,
+    target: { value: 750, unit: 'bp' as const, tolerancePct: 10, perLane: [{ index: 3, value: 800 }] },
+    blankLanes: [3],
+  };
+
+  it('guarda tipo, origen, banda buscada, blancos y fabricante/catálogo, y sobreviven al reabrir', async () => {
+    const dir = tmpDir();
+    const s = openStore(dir);
+    const { analysis } = await newAnalysis(s);
+    s.saveSpec(analysis.id, LAB);
+    expect(s.getAnalysis(analysis.id).spec).toEqual(LAB);
+    s.close();
+    const again = openStore(dir);
+    expect(again.getAnalysis(analysis.id).spec).toEqual(LAB);
+  });
+
+  it('un cambio solo en los datos del laboratorio cuenta como cambio de la especificación', async () => {
+    const s = openStore();
+    const { analysis } = await newAnalysis(s);
+    s.saveSpec(analysis.id, LAB);
+    s.saveResult(analysis.id, makeResult());
+    expect(s.saveSpec(analysis.id, { ...LAB, blankLanes: [2] })).toEqual({ stale: true });
+    expect(s.getAnalysis(analysis.id).spec.blankLanes).toEqual([2]);
+    const { blankLanes: _b, target: _t, ...rest } = LAB;
+    void _b;
+    void _t;
+    s.saveSpec(analysis.id, rest);
+    const spec = s.getAnalysis(analysis.id).spec;
+    expect(spec.blankLanes).toBeUndefined();
+    expect(spec.target).toBeUndefined();
+  });
+
+  it('un análisis sin datos del laboratorio se lee igual que antes (todo opcional)', async () => {
+    const s = openStore();
+    const { analysis } = await newAnalysis(s);
+    s.saveSpec(analysis.id, SPEC);
+    const spec = s.getAnalysis(analysis.id).spec;
+    expect(spec).toEqual({ ...SPEC, rotationDeg: 0 });
+    expect(spec.marker).not.toHaveProperty('manufacturer');
+  });
+
+  it('valida los datos del laboratorio', async () => {
+    const s = openStore();
+    const { analysis } = await newAnalysis(s);
+    const bad = (patch: object) => () => s.saveSpec(analysis.id, { ...LAB, ...patch } as typeof LAB);
+    expect(bad({ sampleType: 'sangre' })).toThrow(ValidationError);
+    expect(bad({ analysisType: 'rna' })).toThrow(ValidationError);
+    expect(bad({ sampleType: 'proteina', analysisType: 'protein' })).toThrow(/kDa/); // marcador en bp
+    expect(bad({ target: { value: 0, unit: 'bp' } })).toThrow(ValidationError);
+    expect(bad({ target: { value: 750, unit: 'bp', tolerancePct: 150 } })).toThrow(ValidationError);
+    expect(bad({ target: { value: 750, unit: 'bp', perLane: [{ index: 0, value: 1 }] } })).toThrow(ValidationError);
+    expect(bad({ blankLanes: [0] })).toThrow(ValidationError);
+    expect(bad({ marker: { ...LAB.marker, bandMassesNg: [1] } })).toThrow(ValidationError);
+  });
+
+  it('migra una base v1 existente sin perder sus análisis', async () => {
+    const dir = tmpDir();
+    const s = openStore(dir);
+    const { analysis } = await newAnalysis(s);
+    s.saveSpec(analysis.id, SPEC);
+    // Simula una base creada antes de la migración 002.
+    for (const c of ['tipo_analisis', 'tipo_muestra', 'banda_buscada_json', 'carriles_blanco_json']) {
+      s.db.exec(`ALTER TABLE especificacion DROP COLUMN ${c}`);
+    }
+    s.db.pragma('user_version = 1');
+    s.close();
+    const again = openStore(dir);
+    expect(again.db.pragma('user_version', { simple: true })).toBe(2);
+    expect(again.getAnalysis(analysis.id).spec).toEqual({ ...SPEC, rotationDeg: 0 });
+    again.saveSpec(analysis.id, LAB);
+    expect(again.getAnalysis(analysis.id).spec).toEqual(LAB);
+  });
+
+  it('repara una base que ya decía versión 2 pero no tiene las columnas (p. ej. creada por otra rama)', async () => {
+    const dir = tmpDir();
+    const s = openStore(dir);
+    const { analysis } = await newAnalysis(s);
+    for (const c of ['tipo_analisis', 'tipo_muestra', 'banda_buscada_json', 'carriles_blanco_json']) {
+      s.db.exec(`ALTER TABLE especificacion DROP COLUMN ${c}`);
+    }
+    s.close();
+    const again = openStore(dir); // user_version sigue en 2
+    again.saveSpec(analysis.id, LAB);
+    expect(again.getAnalysis(analysis.id).spec).toEqual(LAB);
   });
 });
 
