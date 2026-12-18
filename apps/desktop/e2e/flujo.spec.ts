@@ -115,6 +115,9 @@ test('flujo principal de punta a punta', async () => {
   // 1. Configuración: URL de la API y prueba de conexión (RNF-DIS-02)
   await win.getByRole('button', { name: 'Configuración' }).click();
   await win.locator('input[name=apiUrl]').fill(apiUrl);
+  // los umbrales se manejan solo desde Configuración; cada análisis nuevo los copia
+  await win.getByLabel(/^Umbral de bandas/).fill('0.2');
+  await win.getByLabel(/^Umbral de cuestionables/).fill('0.7');
   await win.getByRole('button', { name: 'Guardar y probar conexión' }).click();
   await expect(win.getByTestId('health-detail')).toContainText('Conectado');
   await expect(win.getByTestId('health-detail')).toContainText('gelscope-classic');
@@ -166,8 +169,7 @@ test('flujo principal de punta a punta', async () => {
   await expect(win.getByRole('button', { name: 'Volver a la propuesta anterior' })).toBeVisible();
   await expect(win.getByLabel(/^Tipo del carril/)).toHaveCount(4);
 
-  // umbrales y marcador
-  await win.getByLabel('Umbral de bandas', { exact: true }).fill('0.2');
+  // marcador
   await win.getByLabel('Pesos del marcador').fill('10000, 3000, 1000');
 
   // 4. Procesando → Resultados (RF-06, RF-07)
@@ -210,7 +212,7 @@ test('flujo principal de punta a punta', async () => {
 
   // 6. Cambiar la especificación vuelve obsoletos los resultados y bloquea exportar (RF-17)
   await win.getByRole('list', { name: 'Pasos del análisis' }).getByRole('button', { name: 'Especificar' }).click();
-  await win.getByLabel('Umbral de cuestionables', { exact: true }).fill('0.8');
+  await win.getByLabel('Pesos del marcador').fill('10000, 3000, 900');
   await expect(win.getByText('Los resultados anteriores ya no están vigentes')).toBeVisible({ timeout: 15_000 });
   await win.getByRole('list', { name: 'Pasos del análisis' }).getByRole('button', { name: 'Resultados' }).click();
   await expect(win.getByTestId('stale-banner')).toBeVisible();
