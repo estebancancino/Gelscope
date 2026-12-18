@@ -3,11 +3,15 @@ import Database from 'better-sqlite3';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import initialSql from './migrations/001_initial.sql?raw';
+import labDataSql from './migrations/002_datos_laboratorio.sql?raw';
 import { StorageError } from '../../shared/errors';
 
 export type Db = Database.Database;
 
-export const MIGRATIONS: { version: number; sql: string }[] = [{ version: 1, sql: initialSql }];
+export const MIGRATIONS: { version: number; sql: string }[] = [
+  { version: 1, sql: initialSql },
+  { version: 2, sql: labDataSql }, // D-89: datos del laboratorio (D-88) en la especificación
+];
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;
 
 /** Aplica las migraciones pendientes, cada una en su propia transacción (RNF-FIA-01). */
@@ -22,6 +26,28 @@ export function migrate(db: Db): void {
       db.pragma(`user_version = ${m.version}`);
     })();
   }
+  ensureLabColumns(db);
+}
+
+/** Columnas de la migración 002 (D-89). */
+export const LAB_COLUMNS: readonly [string, string][] = [
+  ['tipo_analisis', "TEXT CHECK (tipo_analisis IN ('dna','protein'))"],
+  ['tipo_muestra', "TEXT CHECK (tipo_muestra IN ('pcr','adn','proteina'))"],
+  ['banda_buscada_json', 'TEXT'],
+  ['carriles_blanco_json', 'TEXT'],
+];
+
+/**
+ * Red de seguridad de la migración 002: si la base ya marcaba `user_version` 2 sin tener estas columnas
+ * (p. ej. la creó otra rama con su propia migración 2), las agrega. Es idempotente.
+ */
+function ensureLabColumns(db: Db): void {
+  const have = new Set((db.prepare('PRAGMA table_info(especificacion)').all() as { name: string }[]).map((c) => c.name));
+  const missing = LAB_COLUMNS.filter(([name]) => !have.has(name));
+  if (!missing.length) return;
+  db.transaction(() => {
+    for (const [name, type] of missing) db.exec(`ALTER TABLE especificacion ADD COLUMN ${name} ${type}`);
+  })();
 }
 
 /** Abre (y crea si falta) la base. foreign_keys = ON en cada conexión. */

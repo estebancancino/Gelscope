@@ -78,6 +78,7 @@ textarea { width: 100%; resize: vertical; }
 .form { margin-top: 20px; }
 .mini { display: flex; flex-direction: column; font-size: .8rem; }
 .mini input { width: 72px; }
+.mini-input { width: 72px; min-width: 0; }
 fieldset { border: 1px solid var(--line); border-radius: 6px; margin: 8px 0; padding: 6px 10px; }
 legend { font-weight: 600; padding: 0 4px; }
 .check { display: flex; gap: 8px; align-items: flex-start; margin: 6px 0; }

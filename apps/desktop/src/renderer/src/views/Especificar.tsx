@@ -1,6 +1,7 @@
-// Vista Especificar (RF-09, RF-10, RF-11, RF-17).
+// Vista Especificar (RF-09, RF-10, RF-11, RF-17) y datos del laboratorio (D-88).
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Box, LaneType, Spec } from '../../../shared/types';
+import type { AnalysisType, Box, LaneType, SampleType, Spec } from '../../../shared/types';
+import { findPreset, MARKER_PRESETS } from '../../../shared/markers';
 import { GelCanvas, Field, Spinner } from '../components/widgets';
 import { useApp } from '../context';
 import {
@@ -14,12 +15,29 @@ import {
   laneRegion,
   moveSeparator,
   parseWeights,
+  parseNumber,
   parseWeightsDetailed,
   specProblems,
   syncLaneTypes,
   withSeparators,
 } from '../geometry';
 import { LANE_TYPE_LABEL, WEIGHT_UNITS } from '../labels';
+import {
+  ANALYSIS_TYPE_LABEL,
+  DEFAULT_TOLERANCE_PCT,
+  effectiveAnalysisType,
+  labProblems,
+  markerFromPreset,
+  presetsFor,
+  pruneLabLanes,
+  SAMPLE_TYPE_LABEL,
+  sampleTypesFor,
+  setLaneTarget,
+  targetForLane,
+  targetLabel,
+  toggleBlank,
+  unitFor,
+} from '../labData';
 
 type Tool = 'separadores' | 'recorte' | 'ruido';
 
@@ -36,6 +54,8 @@ export function Especificar() {
   const [expected, setExpected] = useState('');
   const [weightsText, setWeightsText] = useState(formatWeights(detail!.spec.marker?.weights ?? []));
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [targetText, setTargetText] = useState(detail!.spec.target ? String(detail!.spec.target.value).replace('.', ',') : '');
+  const [toleranceText, setToleranceText] = useState(String(detail!.spec.target?.tolerancePct ?? DEFAULT_TOLERANCE_PCT));
   const svgRef = useRef<SVGSVGElement>(null);
   const drag = useRef<{ kind: 'sep'; index: number } | { kind: 'draw'; start: { x: number; y: number } } | null>(null);
   const dirty = useRef(false);
@@ -51,16 +71,23 @@ export function Especificar() {
   const ignoredWeights = parseWeightsDetailed(weightsText).ignored;
   const problems = [
     ...specProblems(spec, width, height),
+    ...labProblems(spec),
+    ...(targetText.trim() && parseNumber(targetText) === null ? ['El valor buscado debe ser un número mayor que cero (p. ej. «750» o «66,2»).'] : []),
+    ...(spec.target && (parseNumber(toleranceText) ?? 0) > 100 ? ['La tolerancia debe estar entre 0 y 100 %.'] : []),
     ...(ignoredWeights.length
       ? [`No se entendieron estos pesos del marcador: ${ignoredWeights.join(' · ')}. Escriba, por ejemplo, «10000 5000 3000» o «97,4 66,2».`]
       : []),
   ];
   const stale = detail!.analysis.stale;
 
-  const update = useCallback((next: Spec) => {
-    dirty.current = true;
-    setSpec(next);
-  }, []);
+  const update = useCallback(
+    (next: Spec) => {
+      dirty.current = true;
+      // Si se quitan carriles, se olvidan sus blancos y valores buscados (D-88).
+      setSpec(pruneLabLanes(next, laneBoxes(next, width, height).length));
+    },
+    [width, height],
+  );
 
   /** Guarda ahora mismo (RF-10); marca los resultados como no vigentes si cambió (RF-17). */
   const saveNow = useCallback(
@@ -182,6 +209,68 @@ export function Especificar() {
   const marker = spec.marker ?? { name: '', unit: 'bp' as const, weights: [] };
   const setMarker = (patch: Partial<typeof marker>) => update({ ...spec, marker: { ...marker, ...patch } });
 
+  // --- datos del laboratorio (D-88) ---------------------------------------------------
+  const analysisType = effectiveAnalysisType(spec);
+  const targetUnit = analysisType ? unitFor(analysisType) : spec.target?.unit ?? marker.unit;
+  const blanks = new Set(spec.blankLanes ?? []);
+  const preset = findPreset(spec.marker?.name);
+
+  function setAnalysisType(t: AnalysisType | '') {
+    const next: Spec = { ...spec };
+    if (t) {
+      next.analysisType = t;
+      if (next.sampleType && !sampleTypesFor(t).includes(next.sampleType)) delete next.sampleType;
+      if (sampleTypesFor(t).length === 1) next.sampleType = sampleTypesFor(t)[0];
+      if (next.target) next.target = { ...next.target, unit: unitFor(t) };
+    } else {
+      delete next.analysisType;
+      delete next.sampleType;
+    }
+    update(next);
+  }
+
+  function setSampleType(v: SampleType | '') {
+    const next: Spec = { ...spec };
+    if (v) next.sampleType = v;
+    else delete next.sampleType;
+    update(next);
+  }
+
+  function setTarget(valueText: string, tolText: string) {
+    setTargetText(valueText);
+    setToleranceText(tolText);
+    const value = parseNumber(valueText);
+    const next: Spec = { ...spec };
+    if (!valueText.trim()) delete next.target;
+    else if (value !== null) {
+      const tol = parseNumber(tolText);
+      next.target = {
+        ...(spec.target ?? {}),
+        value,
+        unit: targetUnit,
+        tolerancePct: tol !== null && tol <= 100 ? tol : spec.target?.tolerancePct ?? DEFAULT_TOLERANCE_PCT,
+      };
+    } else return; // texto inválido: se muestra el problema y no se guarda
+    update(next);
+  }
+
+  function choosePreset(id: string) {
+    if (!id) {
+      // Marcador propio: se conservan los pesos, sin fabricante ni catálogo (el nombre no debe seguir calzando con el preset).
+      const own = { ...marker, name: preset ? `${marker.name} (editado)` : marker.name };
+      delete own.manufacturer;
+      delete own.catalog;
+      delete own.bandMassesNg;
+      update({ ...spec, marker: own });
+      return;
+    }
+    const p = MARKER_PRESETS.find((x) => x.id === id);
+    if (!p?.weights) return;
+    const m = markerFromPreset(p);
+    setWeightsText(formatWeights(m.weights));
+    update({ ...spec, marker: m });
+  }
+
   async function analyze() {
     if (problems.length) return;
     if (!(await saveNow(spec))) return;
@@ -235,6 +324,7 @@ export function Especificar() {
               <rect x={b.x} y={b.y} width={b.width} height={b.height} className={`ov-lane lane-${types[i].type}`} vectorEffect="non-scaling-stroke" />
               <text x={b.x + 4 * unit} y={b.y + fs * 1.2} fontSize={fs} className="ov-label">
                 {i + 1} · {LANE_TYPE_LABEL[types[i].type]}
+                {blanks.has(i + 1) ? ' · Blanco' : ''}
               </text>
             </g>
           ))}
@@ -282,6 +372,8 @@ export function Especificar() {
               <tr>
                 <th>Carril</th>
                 <th>Tipo</th>
+                <th title="Control negativo: no debería tener bandas (D-88)">Blanco</th>
+                {spec.target && <th>Buscada ({targetUnit})</th>}
               </tr>
             </thead>
             <tbody>
@@ -297,10 +389,74 @@ export function Especificar() {
                       ))}
                     </select>
                   </td>
+                  <td>
+                    <input
+                      type="checkbox"
+                      aria-label={`Carril ${l.index} es blanco`}
+                      checked={blanks.has(l.index)}
+                      disabled={l.type === 'marker' && !blanks.has(l.index)}
+                      onChange={(e) => update(toggleBlank(spec, l.index, e.target.checked))}
+                    />
+                  </td>
+                  {spec.target && (
+                    <td>
+                      {l.type === 'marker' || blanks.has(l.index) ? (
+                        <span className="muted" title="La banda buscada no se busca en el marcador ni en los blancos">—</span>
+                      ) : (
+                        <input
+                          className="mini-input"
+                          aria-label={`Valor buscado en el carril ${l.index}`}
+                          inputMode="decimal"
+                          key={`${l.index}-${targetForLane(spec.target, l.index)}`}
+                          defaultValue={String(targetForLane(spec.target, l.index) ?? '').replace('.', ',')}
+                          onBlur={(e) => {
+                            const v = e.target.value.trim() ? parseNumber(e.target.value) : null;
+                            if (e.target.value.trim() && v === null) return;
+                            update({ ...spec, target: setLaneTarget(spec.target!, l.index, v) });
+                          }}
+                        />
+                      )}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
           </table>
+        </div>
+
+        <div className="card">
+          <h2>Datos del laboratorio</h2>
+          <div className="row wrap">
+            <Field label="Tipo de análisis">
+              <select aria-label="Tipo de análisis" value={spec.analysisType ?? analysisType ?? ''} onChange={(e) => setAnalysisType(e.target.value as AnalysisType | '')}>
+                <option value="">Sin indicar</option>
+                {(Object.keys(ANALYSIS_TYPE_LABEL) as AnalysisType[]).map((t) => (
+                  <option key={t} value={t}>
+                    {ANALYSIS_TYPE_LABEL[t]}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Origen de la muestra">
+              <select aria-label="Origen de la muestra" value={spec.sampleType ?? ''} disabled={!analysisType} onChange={(e) => setSampleType(e.target.value as SampleType | '')}>
+                <option value="">Sin indicar</option>
+                {(analysisType ? sampleTypesFor(analysisType) : []).map((o) => (
+                  <option key={o} value={o}>
+                    {SAMPLE_TYPE_LABEL[o]}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
+          <div className="row wrap">
+            <Field label={`${targetLabel(analysisType)} (${targetUnit})`} hint="Opcional. Se puede cambiar por carril en la tabla de carriles.">
+              <input aria-label="Valor buscado" inputMode="decimal" value={targetText} placeholder="opcional" onChange={(e) => setTarget(e.target.value, toleranceText)} />
+            </Field>
+            <Field label="Tolerancia (%)">
+              <input aria-label="Tolerancia" inputMode="decimal" value={toleranceText} disabled={!spec.target} onChange={(e) => setTarget(targetText, e.target.value)} />
+            </Field>
+          </div>
+          <p className="hint">Marque los carriles blanco (control negativo) en la tabla de carriles: no deberían tener bandas.</p>
         </div>
 
         <div className="card">
@@ -345,6 +501,19 @@ export function Especificar() {
 
         <div className="card">
           <h2>Marcador de peso</h2>
+          <Field
+            label="Marcador del laboratorio"
+            hint={preset ? `${preset.manufacturer} ${preset.catalog} · ${preset.range}${preset.confirmed ? '' : ' · pesos preliminares, por confirmar con la ficha técnica'}` : undefined}
+          >
+            <select aria-label="Marcador del laboratorio" value={preset?.id ?? ''} onChange={(e) => choosePreset(e.target.value)}>
+              <option value="">Otro (escribir nombre y pesos)</option>
+              {presetsFor(analysisType).map((p) => (
+                <option key={p.id} value={p.id} disabled={!p.weights}>
+                  {p.name} ({p.manufacturer} {p.catalog}){p.weights ? '' : ' · faltan los pesos de la ficha'}
+                </option>
+              ))}
+            </select>
+          </Field>
           <Field label="Nombre">
             <input value={marker.name} onChange={(e) => setMarker({ name: e.target.value })} />
           </Field>
