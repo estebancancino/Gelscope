@@ -1,4 +1,4 @@
-// M4 · exportación CSV (RF-22): UTF-8, encabezados, una fila por banda.
+// M4 · exportación CSV (RF-22): UTF-8, encabezados, una fila por banda y una por cada carril sin bandas (D-87).
 import type { AnalysisDetail, CsvDialect, Signal } from '../../shared/types';
 import { LANE_TYPE_LABEL, REVIEW_LABEL } from './annotate';
 
@@ -39,7 +39,10 @@ export function csvField(v: string | number | boolean | null | undefined, userTe
 export interface CsvOptions {
   /** BOM UTF-8 para que Excel detecte la codificación. */
   bom?: boolean;
-  /** Agrega una fila (con banda vacía) por cada carril sin bandas. Por defecto, no. */
+  /**
+   * Agrega una fila (con banda vacía) por cada carril sin bandas, para que se vea su presencia
+   * (ausente, vacío, excluido). Por defecto, sí (D-87); `false` deja solo las filas de banda.
+   */
   includeEmptyLanes?: boolean;
   /**
    * `excel-es`: separador `;` y coma decimal, como espera Excel configurado en español (D-86).
@@ -63,7 +66,7 @@ export function buildCsv(detail: AnalysisDetail, opts: CsvOptions = {}): Buffer 
       LANE_TYPE_LABEL[lane.type],
       SIGNAL_LABEL[lane.signal],
     ];
-    if (lane.bands.length === 0 && opts.includeEmptyLanes) {
+    if (lane.bands.length === 0 && (opts.includeEmptyLanes ?? true)) {
       lines.push([...base, '', '', '', '', '', '', csvField(REVIEW_LABEL[lane.reviewStatus]), '', '', '', ''].map(cell).join(sep));
     }
     lane.bands.forEach((b, i) => {

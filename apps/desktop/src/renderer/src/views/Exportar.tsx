@@ -1,13 +1,19 @@
-// Vista Exportar (RF-17, RF-21 a RF-24).
+// Vista Exportar (RF-17, RF-21 a RF-24). Foto base y ADN del informe: D-88.
 import { useEffect, useState } from 'react';
-import type { ExportFormat, ExportReport } from '../../../shared/types';
+import type { BasePhoto, DnaMode, ExportFormat, ExportReport } from '../../../shared/types';
 import { Spinner } from '../components/widgets';
 import { useApp } from '../context';
 import { formatDate, STATUS_LABEL } from '../labels';
 
+const BASE_PHOTO: { id: BasePhoto; label: string }[] = [
+  { id: 'none', label: 'No incluir' },
+  { id: 'color', label: 'A color' },
+  { id: 'grayscale', label: 'En escala de grises' },
+];
+
 const FORMATS: { id: ExportFormat; label: string; hint: string }[] = [
   { id: 'pdf', label: 'Informe PDF', hint: 'Identificación, imagen anotada, resultados, revisiones y notas' },
-  { id: 'csv', label: 'Tabla CSV', hint: 'Una fila por banda' },
+  { id: 'csv', label: 'Tabla CSV', hint: 'Una fila por banda y una por carril sin bandas' },
   { id: 'png', label: 'Imagen PNG anotada', hint: 'Con leyenda de estados' },
 ];
 
@@ -34,6 +40,10 @@ export function Exportar() {
   const [formats, setFormats] = useState<ExportFormat[]>(['pdf', 'csv', 'png']);
   const [folder, setFolder] = useState('');
   const [excelCsv, setExcelCsv] = useState(readExcelCsv);
+  const [basePhoto, setBasePhoto] = useState<BasePhoto>('none');
+  const hasTarget = !!d.spec.target;
+  const hasDna = !!d.result?.lanes.some((l) => l.bands.some((b) => b.dna));
+  const [dnaMode, setDnaMode] = useState<DnaMode>(hasTarget ? 'target' : 'total');
   const [busy, setBusy] = useState(false);
   const [report, setReport] = useState<ExportReport | null>(null);
 
@@ -56,7 +66,17 @@ export function Exportar() {
     setBusy(true);
     setReport(null);
     try {
-      setReport(await api.exportAll({ analysisId: d.analysis.id, formats, destFolder: folder, csvBom: true, csvDialect: excelCsv ? 'excel-es' : 'standard' }));
+      setReport(
+        await api.exportAll({
+          analysisId: d.analysis.id,
+          formats,
+          destFolder: folder,
+          csvBom: true,
+          csvDialect: excelCsv ? 'excel-es' : 'standard',
+          basePhoto,
+          dnaMode: hasDna ? dnaMode : undefined,
+        }),
+      );
       await reload();
     } catch (e) {
       fail(e);
@@ -126,6 +146,38 @@ export function Exportar() {
         )}
       </div>
 
+      {formats.includes('pdf') && hasDna && (
+        <fieldset className="card">
+          <legend>ADN estimado en el informe</legend>
+          <label className="check">
+            <input type="radio" name="dna" checked={dnaMode === 'target'} disabled={!hasTarget} onChange={() => setDnaMode('target')} />
+            <span>
+              <strong>De la banda buscada</strong>
+              {!hasTarget && <span className="hint"> — no se indicó banda buscada en Importar</span>}
+            </span>
+          </label>
+          <label className="check">
+            <input type="radio" name="dna" checked={dnaMode === 'total'} onChange={() => setDnaMode('total')} />
+            <span>
+              <strong>Total de cada carril</strong>
+            </span>
+          </label>
+        </fieldset>
+      )}
+
+      <fieldset className="card">
+        <legend>Foto base (sin anotaciones)</legend>
+        <p className="hint">La foto original importada, como archivo PNG aparte.</p>
+        {BASE_PHOTO.map((o) => (
+          <label key={o.id} className="check">
+            <input type="radio" name="base-photo" checked={basePhoto === o.id} onChange={() => setBasePhoto(o.id)} />
+            <span>
+              <strong>{o.label}</strong>
+            </span>
+          </label>
+        ))}
+      </fieldset>
+
       <div className="card">
         <h2>Carpeta de destino</h2>
         <div className="row">
@@ -135,7 +187,7 @@ export function Exportar() {
       </div>
 
       <div className="row end">
-        <button className="primary big" disabled={stale || busy || !folder || formats.length === 0} onClick={() => void run()}>
+        <button className="primary big" disabled={stale || busy || !folder || (formats.length === 0 && basePhoto === 'none')} onClick={() => void run()}>
           Exportar
         </button>
         {busy && <Spinner label="Generando archivos…" />}

@@ -3,15 +3,15 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, open, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ExportBlockedError, ExportError, GelscopeError } from '../../shared/errors';
-import type { AnalysisDetail, ExportFormat, ExportReport, ExportRequest, ExportedFile } from '../../shared/types';
+import type { AnalysisDetail, BasePhoto, DnaMode, ExportFormat, ExportReport, ExportRequest, ExportedFile } from '../../shared/types';
 import type { Logger } from '../logger';
 import { nullLogger } from '../logger';
 import type { LocalStore } from '../m3/store';
-import { renderAnnotated } from './annotate';
+import { renderAnnotated, renderBase } from './annotate';
 import { buildCsv, type CsvOptions } from './csv';
 import { buildPdf } from './pdf';
 
-export { renderAnnotated } from './annotate';
+export { renderAnnotated, renderBase } from './annotate';
 
 /** Bloquea exportar resultados obsoletos o inexistentes (RF-17). */
 export function assertExportable(detail: AnalysisDetail): void {
@@ -31,7 +31,11 @@ async function writeAtomic(dest: string, data: Buffer): Promise<void> {
 }
 
 /** exportPdf (RF-21): escribe el PDF en la ruta de archivo `dest`. */
-export async function exportPdf(detail: AnalysisDetail, dest: string, opts: { compress?: boolean } = {}): Promise<string> {
+export async function exportPdf(
+  detail: AnalysisDetail,
+  dest: string,
+  opts: { compress?: boolean; dnaMode?: DnaMode } = {},
+): Promise<string> {
   assertExportable(detail);
   try {
     await writeAtomic(dest, await buildPdf(detail, await renderAnnotated(detail), opts));
@@ -56,6 +60,13 @@ export async function exportCsv(
 export async function exportPng(detail: AnalysisDetail, dest: string): Promise<string> {
   assertExportable(detail);
   await writeAtomic(dest, await renderAnnotated(detail));
+  return dest;
+}
+
+/** Foto base sin anotaciones (D-88): la foto real importada, a color o en escala de grises. */
+export async function exportBasePhoto(detail: AnalysisDetail, dest: string, mode: Exclude<BasePhoto, 'none'>): Promise<string> {
+  assertExportable(detail);
+  await writeAtomic(dest, await renderBase(detail, { grayscale: mode === 'grayscale' }));
   return dest;
 }
 
@@ -86,9 +97,11 @@ export async function exportAll(
   store: LocalStore,
   logger: Logger = nullLogger,
 ): Promise<ExportReport> {
-  if (req.formats.length === 0) throw new ExportError('Seleccione al menos un formato.');
+  if (req.formats.length === 0 && (req.basePhoto ?? 'none') === 'none') throw new ExportError('Seleccione al menos un formato.');
   if (req.formats.some((f) => !['pdf', 'csv', 'png'].includes(f))) throw new ExportError('Formato de exportación no válido.');
   if (req.csvDialect !== undefined && !['standard', 'excel-es'].includes(req.csvDialect)) throw new ExportError('Dialecto de CSV no válido.');
+  if (req.basePhoto !== undefined && !['none', 'color', 'grayscale'].includes(req.basePhoto)) throw new ExportError('Opción de foto base no válida.');
+  if (req.dnaMode !== undefined && !['target', 'total'].includes(req.dnaMode)) throw new ExportError('Opción de ADN no válida.');
   const detail = store.getAnalysis(req.analysisId);
   assertExportable(detail);
   const exportedAt = new Date().toISOString();
@@ -103,10 +116,18 @@ export async function exportAll(
       const fileName = await reserveName(req.destFolder, base, format);
       const path = join(req.destFolder, fileName);
       reserved.push(path);
-      if (format === 'pdf') await exportPdf(detail, path);
+      if (format === 'pdf') await exportPdf(detail, path, { dnaMode: req.dnaMode });
       else if (format === 'csv') await exportCsv(detail, path, { bom: req.csvBom ?? true, dialect: req.csvDialect });
       else await exportPng(detail, path);
       created.push({ format, fileName, path });
+    }
+    // D-88: la foto base va como un PNG aparte, con sufijo, solo si se pidió.
+    if (req.basePhoto && req.basePhoto !== 'none') {
+      const fileName = await reserveName(req.destFolder, `${base}_foto${req.basePhoto === 'grayscale' ? '_grises' : ''}`, 'png');
+      const path = join(req.destFolder, fileName);
+      reserved.push(path);
+      await exportBasePhoto(detail, path, req.basePhoto);
+      created.push({ format: 'png', fileName, path });
     }
     store.recordExport(req.analysisId, req.destFolder, created.map(({ format, fileName }) => ({ format, fileName })));
     logger.info('exportación completada', { analysisId: req.analysisId, formats: wanted.join(',') });
